@@ -47,10 +47,6 @@ import {
   isDuplicateColumnKey,
   stripDuplicateColumnSuffix,
 } from '@pages/reports/lib/reportColumnDuplicate';
-import {
-  extractReportTableFieldLabelLeaf,
-  isValidReportFieldAliasForApi,
-} from '@pages/reports/lib/reportSelectedFieldAliases';
 import { isReportIdentifierFieldPath } from '@pages/reports/lib/reportTableFieldIdentifier';
 
 import composeStyles from './ReportComposeModal.module.scss';
@@ -461,48 +457,20 @@ export function ReportTableFieldsTransfer({
   };
 
   /**
-   * Alias в API:
-   * - клон: лист после «->» (Пользователь_1);
-   * - базовая строка после карандаша: вся надпись целиком.
-   * Пробелы, «->» и прочие символы кроме букв/цифр/`_` — недопустимы.
+   * Rename без клона пишет только в label (alias в POST не уходит) —
+   * любая непустая надпись допустима. Пустое имя колонки запрещаем.
    */
-  const getRenameAliasValidationError = (key: string, draft: string): string | null => {
-    const trimmed = draft.trim();
-    if (!trimmed) {
+  const getRenameLabelValidationError = (draft: string): string | null => {
+    if (!draft.trim()) {
       return t('reports.tableFieldAliasEmpty', {
         defaultValue: 'Название колонки не может быть пустым',
-      });
-    }
-    const baseKey = stripDuplicateColumnSuffix(key);
-    const defaultLabel = defaultLabelsByValue[baseKey] || baseKey;
-    const isClone = getDuplicateColumnIndex(key) > 1;
-
-    if (isClone) {
-      const leaf = extractReportTableFieldLabelLeaf(trimmed) || trimmed;
-      if (!isValidReportFieldAliasForApi(leaf)) {
-        return t('reports.tableFieldAliasInvalidChars', {
-          defaultValue:
-            'Алиас может содержать только буквы, цифры и символ подчёркивания (без пробелов и «->»)',
-        });
-      }
-      return null;
-    }
-
-    // Базовая строка: дефолт «Сущность -> Поле» без изменений — alias не уходит, ок.
-    if (trimmed === defaultLabel) return null;
-
-    // Rename: вся изменённая надпись = alias → charset как у бэка.
-    if (!isValidReportFieldAliasForApi(trimmed)) {
-      return t('reports.tableFieldAliasInvalidChars', {
-        defaultValue:
-          'Алиас может содержать только буквы, цифры и символ подчёркивания (без пробелов и «->»)',
       });
     }
     return null;
   };
 
   const commitRename = (key: string) => {
-    const error = getRenameAliasValidationError(key, renameDraft);
+    const error = getRenameLabelValidationError(renameDraft);
     if (error) {
       setRenameError(error);
       return;
@@ -564,16 +532,20 @@ export function ReportTableFieldsTransfer({
         }),
       );
       const dupKey = buildDuplicateColumnKey(base, maxIndex + 1);
-      // Порядковый номер клона (первый дубль — «_1») дописывается к подписи UI.
-      // В POST alias уходит только лист после «->» (напр. «Пользователь_1»),
-      // полный label «Сущность -> Пользователь_1» остаётся в составе для отображения.
+      // Нумерация от оригинала одним суффиксом: name_1, name_2, … —
+      // даже если жмём «+» на уже клонированной строке (не name_1_2).
+      // В POST alias = лист(fieldName)_N; label — фактическая подпись клона.
       const cloneSequence = maxIndex;
-      const sourceLabel = fieldDisplayLabel(
-        value[rowIndex]!,
-        customLabelsByKey,
-        defaultLabelsByValue,
-      );
-      const dupLabel = `${sourceLabel}_${cloneSequence}`;
+      const originalItem = value.find((item) => {
+        const k = fieldKey(item);
+        return stripDuplicateColumnSuffix(k) === base && getDuplicateColumnIndex(k) === 1;
+      });
+      const originLabel = (
+        originalItem
+          ? fieldDisplayLabel(originalItem, customLabelsByKey, defaultLabelsByValue)
+          : defaultLabelsByValue[base] || base
+      ).trim();
+      const dupLabel = `${originLabel}_${cloneSequence}`;
       const next = value.map((item) =>
         mergeOptionMeta(item, customLabelsByKey, defaultLabelsByValue),
       );

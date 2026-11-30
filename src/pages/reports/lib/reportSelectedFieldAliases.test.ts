@@ -34,53 +34,36 @@ jest.mock('../dashboard/lib/resolveWidgetColumnHeaderLabels', () => ({
 
 
 describe('resolveReportFieldAliasForApi', () => {
-  it('emits only the leaf after -> for a cloned row', async () => {
+  it('emits leaf(fieldName)_N for a cloned row', async () => {
     const { resolveReportFieldAliasForApi } = await import('./reportSelectedFieldAliases');
-    // Клон: label полный, alias = лист «Дата_1».
     expect(
       resolveReportFieldAliasForApi(
-        'Отчет о событиях -> Дата_1',
+        'Пользователь -> Пользова_1',
+        'user.fullName',
+        'user.fullName',
+        'Пользователь',
+        { isClone: true, cloneSequence: 1 },
+      ),
+    ).toBe('fullName_1');
+    expect(
+      resolveReportFieldAliasForApi(
+        'Отчет о событиях -> Дата_2',
         'timestamp',
         'timestamp',
         'Дата',
-        { isClone: true },
+        { isClone: true, cloneSequence: 2 },
       ),
-    ).toBe('Дата_1');
-    expect(
-      resolveReportFieldAliasForApi(
-        'Отчёт о событиях -> Пользователь_1',
-        'user',
-        'user',
-        'Пользователь',
-        { isClone: true },
-      ),
-    ).toBe('Пользователь_1');
+    ).toBe('timestamp_2');
   });
 
-  it('emits the full renamed label for a base row when charset is valid', async () => {
+  it('does not emit alias for rename without cloning', async () => {
     const { resolveReportFieldAliasForApi } = await import('./reportSelectedFieldAliases');
     expect(
       resolveReportFieldAliasForApi('Моя_дата', 'timestamp', 'timestamp', 'Дата'),
-    ).toBe('Моя_дата');
-  });
-
-  it('does not emit alias for rename with forbidden characters', async () => {
-    const { resolveReportFieldAliasForApi } = await import('./reportSelectedFieldAliases');
+    ).toBeUndefined();
     expect(
       resolveReportFieldAliasForApi('Моя дата', 'timestamp', 'timestamp', 'Дата'),
     ).toBeUndefined();
-    expect(
-      resolveReportFieldAliasForApi(
-        'Отчет о событиях -> Другое',
-        'timestamp',
-        'timestamp',
-        'Дата',
-      ),
-    ).toBeUndefined();
-  });
-
-  it('does not emit alias for an unchanged default qualified label', async () => {
-    const { resolveReportFieldAliasForApi } = await import('./reportSelectedFieldAliases');
     expect(
       resolveReportFieldAliasForApi(
         'Отчет о событиях -> Дата',
@@ -92,13 +75,12 @@ describe('resolveReportFieldAliasForApi', () => {
   });
 });
 
-describe('isValidReportFieldAliasForApi', () => {
-  it('allows letters digits underscore and rejects spaces/arrow', async () => {
-    const { isValidReportFieldAliasForApi } = await import('./reportSelectedFieldAliases');
-    expect(isValidReportFieldAliasForApi('Пользователь_1')).toBe(true);
-    expect(isValidReportFieldAliasForApi('Моя_дата')).toBe(true);
-    expect(isValidReportFieldAliasForApi('Моя дата')).toBe(false);
-    expect(isValidReportFieldAliasForApi('Отчет -> Дата')).toBe(false);
+describe('buildCloneReportFieldAlias', () => {
+  it('uses only the top-level fieldName segment plus _N', async () => {
+    const { buildCloneReportFieldAlias } = await import('./reportSelectedFieldAliases');
+    expect(buildCloneReportFieldAlias('user.fullName', 1)).toBe('fullName_1');
+    expect(buildCloneReportFieldAlias('timestamp', 2)).toBe('timestamp_2');
+    expect(buildCloneReportFieldAlias('user.fullName', 0)).toBeUndefined();
   });
 });
 

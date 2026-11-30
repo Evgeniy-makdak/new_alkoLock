@@ -26,7 +26,7 @@ import {
   resolveCoordinateMemberFilterFieldName,
 } from './reportCoordinateComposite';
 import {
-  extractReportTableFieldLabelLeaf,
+  buildCloneReportFieldAlias,
   resolveReportFieldAliasForApi,
   resolveReportFieldDefaultLabelForAlias,
 } from './reportSelectedFieldAliases';
@@ -71,12 +71,10 @@ import {
 } from './reportNestedFilterPath';
 
 /**
- * Fallback-alias для дублей: только лист после «->» (напр. «Пользователь_1»).
- * «_N» уже в подписи клона из UI — отдельно не добавляем.
+ * Fallback-alias для дублей: лист(fieldName)_N (напр. «fullName_1»).
  */
-function encodeSafeReportFieldAlias(display: string, _uiDupIndex: number): string {
-  const trimmed = display.trim();
-  return extractReportTableFieldLabelLeaf(trimmed) || trimmed || 'column';
+function encodeSafeReportFieldAlias(fieldName: string, cloneSequence: number): string {
+  return buildCloneReportFieldAlias(fieldName, cloneSequence) || 'column';
 }
 
 function pickOperator(field: ReportFieldDefinition | undefined, multi: boolean): string {
@@ -352,8 +350,8 @@ function buildRowReportTableFields(
       ),
       label: displayLabel,
     };
-    // Alias: клон → только лист после «->» («Пользователь_1»); rename → вся подпись
-    // (charset без пробелов/«->»). Дефолт «Сущность -> Поле» — alias не эмитим.
+    // Alias: клон → лист(fieldName)_N («fullName_1»); rename без клона → alias не эмитим
+    // (пользовательская надпись только в label).
     const isDupBase = (baseOccurrenceCount.get(basePath) ?? 0) > 1;
     const isStandaloneCompositeMember =
       !expandedFromComposite && compositeMemberBasePaths.has(basePath);
@@ -367,6 +365,7 @@ function buildRowReportTableFields(
     // всё равно должен получить уникальный alias, а голый path — остаться без forced alias.
     const uiDupIndex = getDuplicateColumnIndex(emitPath);
     const isCloneRow = uiDupIndex > 1;
+    const cloneSequence = isCloneRow ? uiDupIndex - 1 : 0;
 
     // Раскрытие composite: подпись колонки ≠ rename члена — alias не эмитим.
     const apiAlias = expandedFromComposite
@@ -376,15 +375,15 @@ function buildRowReportTableFields(
           basePath,
           payload.fieldName,
           defaultLabel,
-          { isClone: isCloneRow },
+          { isClone: isCloneRow, cloneSequence },
         );
     if (apiAlias) {
       payload.alias = apiAlias;
     } else if (isDupBase && (isCloneRow || isStandaloneCompositeMember)) {
-      // Fallback: лист клона (напр. «Пользователь_1») — крайние случаи.
+      // Fallback: лист(fieldName)_N — крайние случаи (в т.ч. standalone composite member).
       payload.alias = encodeSafeReportFieldAlias(
-        displayLabel,
-        isStandaloneCompositeMember ? standaloneMemberOccurrence : uiDupIndex,
+        payload.fieldName,
+        isCloneRow ? cloneSequence : Math.max(1, standaloneMemberOccurrence),
       );
     }
     // aggregation — только из селекта «Текущий состав»; ключ — строка (м.б. дубль

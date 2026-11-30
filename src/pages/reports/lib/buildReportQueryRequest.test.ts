@@ -59,33 +59,33 @@ describe('buildReportQueryRequest', () => {
     ]);
   });
 
-  it('sends only the leaf after -> as alias for a cloned compose row', () => {
+  it('sends leaf(fieldName)_N as alias for a cloned compose row', () => {
     const metadata: ReportEntityMetadata = {
       entityName: 'DeviceEvent',
       label: 'Отчёт о событиях',
-      fields: [field('user', 'Пользователь')],
+      fields: [field('user.fullName', 'Пользователь')],
     };
 
     const request = buildReportQueryRequest({
       metadata,
       outputRows: [],
       fallbackReportTableFields: [
-        { value: 'user', label: 'Отчёт о событиях -> Пользователь' },
-        { value: 'user#2', label: 'Отчёт о событиях -> Пользователь_1' },
+        { value: 'user.fullName', label: 'Пользователь -> Пользователь' },
+        { value: 'user.fullName#2', label: 'Пользователь -> Пользова_1' },
       ],
     });
 
     expect(request.selectedFields).toEqual([
-      { fieldName: 'user', label: 'Отчёт о событиях -> Пользователь' },
+      { fieldName: 'user.fullName', label: 'Пользователь -> Пользователь' },
       {
-        fieldName: 'user',
-        label: 'Отчёт о событиях -> Пользователь_1',
-        alias: 'Пользователь_1',
+        fieldName: 'user.fullName',
+        label: 'Пользователь -> Пользова_1',
+        alias: 'fullName_1',
       },
     ]);
   });
 
-  it('sends full renamed label as alias for a base row without forbidden chars', () => {
+  it('does not send alias for a renamed base row (label only)', () => {
     const metadata: ReportEntityMetadata = {
       entityName: 'DeviceEvent',
       label: 'Отчёт о событиях',
@@ -96,15 +96,14 @@ describe('buildReportQueryRequest', () => {
       metadata,
       outputRows: [],
       fallbackReportTableFields: [
-        { value: 'user', label: 'Мой_пользователь' },
+        { value: 'user', label: 'Мой пользователь' },
       ],
     });
 
     expect(request.selectedFields).toEqual([
       {
         fieldName: 'user',
-        label: 'Мой_пользователь',
-        alias: 'Мой_пользователь',
+        label: 'Мой пользователь',
       },
     ]);
   });

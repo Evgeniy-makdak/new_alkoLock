@@ -78,16 +78,16 @@ export function buildReportSortFieldMap(
     const sortField = resolveReportSortApiFieldForQuery(fieldName, groupBy);
     if (!sortField) continue;
     const alias = field.alias?.trim();
-    if (sortByAliasWhenGrouped && alias) {
-      // GROUP BY: и fieldName, и content-ключ-alias → один alias в &sort=.
-      map.set(fieldName, alias);
+    if (alias) {
+      // Content-ключ клона/алиаса = alias → &sort=alias.
+      // Иначе (alias→fieldName) стрелка сортировки прыгает на оригинал.
       map.set(alias, alias);
-    } else {
-      map.set(fieldName, sortField);
-      // content/колонка грида может быть с ключом = alias
-      if (alias) {
-        map.set(alias, field.aggregation ? alias : sortField);
+      if (sortByAliasWhenGrouped && !map.has(fieldName)) {
+        // GROUP BY: если грид ещё шлёт fieldName — только пока оригинал не занял ключ.
+        map.set(fieldName, alias);
       }
+    } else if (!map.has(fieldName)) {
+      map.set(fieldName, sortField);
     }
   }
 
@@ -154,12 +154,21 @@ export function buildReportGridSortModelFromSortParams(
   const directionRaw = param.slice(commaIndex + 1).trim().toUpperCase();
   if (!apiField || (directionRaw !== 'ASC' && directionRaw !== 'DESC')) return [];
 
-  // fieldName надёжнее для pageable.sort; alias подставим, когда появятся колонки content.
+  // Сначала alias (клон: fullName_1), иначе fieldName оригинала без alias —
+  // иначе find по fieldName всегда берёт оригинал и стрелка «перескакивает».
   let gridField = apiField;
   if (selectedFields?.length) {
-    const match = selectedFields.find((field) => (field.fieldName ?? '').trim() === apiField);
-    if (match?.fieldName) {
-      gridField = match.fieldName.trim();
+    const byAlias = selectedFields.find((field) => (field.alias ?? '').trim() === apiField);
+    if (byAlias?.alias) {
+      gridField = byAlias.alias.trim();
+    } else {
+      const byName = selectedFields.find(
+        (field) =>
+          (field.fieldName ?? '').trim() === apiField && !(field.alias ?? '').trim(),
+      );
+      if (byName?.fieldName) {
+        gridField = byName.fieldName.trim();
+      }
     }
   }
 
@@ -206,13 +215,27 @@ export function alignReportGridSortModelToColumnFields(
     const field = (item.field ?? '').trim();
     if (!field || fieldSet.has(field)) return item;
 
-    const byName = selectedFields?.find((f) => (f.fieldName ?? '').trim() === field);
-    const alias = (byName?.alias ?? '').trim();
-    if (alias && fieldSet.has(alias)) {
-      return { ...item, field: alias };
+    // fieldName → alias только для записи с этим alias (не первый попавшийся клон).
+    const byNameBare = selectedFields?.find(
+      (f) => (f.fieldName ?? '').trim() === field && !(f.alias ?? '').trim(),
+    );
+    if (byNameBare && fieldSet.has(field)) {
+      return item;
     }
 
     const byAlias = selectedFields?.find((f) => (f.alias ?? '').trim() === field);
+    if (byAlias?.alias && fieldSet.has(byAlias.alias.trim())) {
+      return { ...item, field: byAlias.alias.trim() };
+    }
+
+    const byNameAliased = selectedFields?.find(
+      (f) => (f.fieldName ?? '').trim() === field && Boolean((f.alias ?? '').trim()),
+    );
+    const aliased = (byNameAliased?.alias ?? '').trim();
+    if (aliased && fieldSet.has(aliased)) {
+      return { ...item, field: aliased };
+    }
+
     const fieldName = (byAlias?.fieldName ?? '').trim();
     if (fieldName && fieldSet.has(fieldName)) {
       return { ...item, field: fieldName };
@@ -260,11 +283,8 @@ export function buildComposeSortParams(
         matchingFields[duplicateIndex - 1] ??
         matchingFields[0];
       const alias = selectedField?.alias?.trim();
-      // При GROUP BY sort только по alias (иначе 409 «Сортировка по полю … невозможна»).
-      const apiField =
-        alias && (Boolean(selectedField?.aggregation) || Boolean(groupBy?.length))
-          ? alias
-          : baseField;
+      // Клон/агрегация/GROUP BY: sort по alias (иначе стрелка на оригинал / 409).
+      const apiField = alias || baseField;
       return `${apiField},${row.direction}`;
     })
     .filter((item): item is string => item != null);
@@ -276,7 +296,7 @@ function findComposeSortColumnKey(
   selectedFields?: ReportSelectedFieldPayload[],
 ): string {
   const aliasField = selectedFields?.find((field) => field.alias?.trim() === apiField);
-  if (aliasField?.aggregation) {
+  if (aliasField) {
     const aliasIndex = (selectedFields ?? [])
       .filter((field) => field.fieldName === aliasField.fieldName)
       .indexOf(aliasField);
@@ -284,12 +304,15 @@ function findComposeSortColumnKey(
       (item) =>
         resolveComposeColumnApiField(String(item.value)) === aliasField.fieldName,
     );
+    // Клон: UI-ключ field#N по порядковому вхождению selectedFields.
+    const byOccurrence = matchingColumns[aliasIndex];
+    if (byOccurrence) return String(byOccurrence.value);
     const aliasColumn = matchingColumns.find(
       (item) =>
-        encodeReportFieldAliasForApi(extractReportTableFieldLabelLeaf(item.label)) === apiField,
+        encodeReportFieldAliasForApi(extractReportTableFieldLabelLeaf(item.label)) ===
+        apiField,
     );
     if (aliasColumn) return String(aliasColumn.value);
-    if (matchingColumns[aliasIndex]) return String(matchingColumns[aliasIndex].value);
   }
 
   for (const item of columnKeys) {

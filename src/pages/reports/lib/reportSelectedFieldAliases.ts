@@ -8,7 +8,6 @@ import {
 } from './reportColumnDuplicate';
 
 import {
-  isReportTableFieldLabelAutoQualified,
   QUALIFIED_LABEL_SEPARATOR,
   ROOT_ENTITY_LABEL_SEPARATOR,
 } from './buildReportTableFieldOptions';
@@ -28,10 +27,34 @@ export function isValidReportFieldAliasForApi(alias: string): boolean {
 }
 
 /**
- * UI → API: для клона — лист после «->»; для rename — строка как есть (уже валидная).
+ * UI → API helper (trim). Для клонов предпочтителен buildCloneReportFieldAlias.
  */
 export function encodeReportFieldAliasForApi(displayAlias: string): string {
   return displayAlias.trim();
+}
+
+/**
+ * Лист fieldName после последней точки: «user.fullName» → «fullName».
+ */
+export function extractReportFieldNameLeaf(fieldName: string): string {
+  const name = fieldName.trim();
+  if (!name) return '';
+  const dot = name.lastIndexOf('.');
+  return dot >= 0 ? name.slice(dot + 1) : name;
+}
+
+/**
+ * Alias клона в POST: только верхний уровень fieldName + «_N»
+ * (первый дубль «user.fullName» → «fullName_1»).
+ * N = порядковый номер дублирования (uiDupIndex − 1).
+ */
+export function buildCloneReportFieldAlias(
+  fieldName: string,
+  cloneSequence: number,
+): string | undefined {
+  const leaf = extractReportFieldNameLeaf(fieldName);
+  if (!leaf || cloneSequence < 1) return undefined;
+  return `${leaf}_${cloneSequence}`;
 }
 
 /**
@@ -97,57 +120,21 @@ export function resolveReportFieldDefaultLabelForAlias(
 
 /**
  * Alias в POST:
- * - клон («field#N»): только лист после «->» (уже с «_N» из UI), напр. «Пользователь_1»;
- * - rename базовой строки карандашом: вся изменённая подпись целиком (без пробелов/«->»).
- *
- * Дефолтная авто-подпись «Сущность -> Поле» без изменений — alias не эмитим.
- * Невалидный charset не эмитим (UI валидирует до commit).
+ * - rename без клона: alias НЕ указываем (подпись пользователя только в label);
+ * - клон («field#N»): alias = лист(fieldName)_N (напр. «fullName_1»), label = как в UI.
  */
 export function resolveReportFieldAliasForApi(
-  displayLabel: string,
+  _displayLabel: string,
   emitPath: string,
   fieldName: string,
-  defaultFieldLabel: string,
-  options?: { isClone?: boolean },
+  _defaultFieldLabel: string,
+  options?: { isClone?: boolean; cloneSequence?: number },
 ): string | undefined {
-  const label = displayLabel.trim();
-  const defaultLabel = defaultFieldLabel.trim();
-  if (!label || label === emitPath || label === fieldName) return undefined;
-
-  // Клон: в API только сущность высшего уровня (хвост после стрелки), label в UI полный.
-  if (options?.isClone) {
-    const leaf = extractReportTableFieldLabelLeaf(label) || label;
-    if (!leaf || leaf === emitPath || leaf === fieldName) return undefined;
-    return leaf;
-  }
-
-  if (isReportTableFieldLabelAutoQualified(label)) {
-    const leaf = extractReportTableFieldLabelLeaf(label);
-    if (!leaf) return undefined;
-    if (!defaultLabel) return undefined;
-    // Лист совпадает с дефолтом metadata → не rename, alias не нужен.
-    if (leaf === defaultLabel) return undefined;
-    // Дефолт свалился на technical path — «Сущность -> Поле» не alias.
-    if (
-      defaultLabel === emitPath ||
-      defaultLabel === fieldName ||
-      defaultLabel.includes('.')
-    ) {
-      return undefined;
-    }
-    // Rename с сохранением «Сущность -> …»: alias = вся строка, только если charset ок.
-    // Обычно UI блокирует пробелы/«->» — тогда сюда не попадём.
-    const apiAlias = encodeReportFieldAliasForApi(label);
-    if (!apiAlias || apiAlias === emitPath || apiAlias === fieldName) return undefined;
-    return isValidReportFieldAliasForApi(apiAlias) ? apiAlias : undefined;
-  }
-
-  if (defaultLabel && label === defaultLabel) return undefined;
-
-  // Rename без клона: вся изменённая надпись = alias (при валидном charset).
-  const apiAlias = encodeReportFieldAliasForApi(label);
-  if (!apiAlias || apiAlias === emitPath || apiAlias === fieldName) return undefined;
-  return isValidReportFieldAliasForApi(apiAlias) ? apiAlias : undefined;
+  if (!options?.isClone) return undefined;
+  return buildCloneReportFieldAlias(
+    fieldName || emitPath,
+    options.cloneSequence ?? 0,
+  );
 }
 
 /**
@@ -158,7 +145,7 @@ export function shouldEmitReportFieldAlias(
   emitPath: string,
   fieldName: string,
   defaultFieldLabel: string,
-  options?: { isClone?: boolean },
+  options?: { isClone?: boolean; cloneSequence?: number },
 ): boolean {
   return Boolean(
     resolveReportFieldAliasForApi(

@@ -51,15 +51,44 @@ describe('report sort aliases', () => {
     ]);
   });
 
-  it('uses aggregate aliases for result-grid sort while keeping ordinary field sorts unchanged', () => {
+  it('sorts aliased content columns by alias and keeps original fieldName for bare rows', () => {
     const map = buildReportSortFieldMap([
       { fieldName: 'timestamp', alias: 'Максимум', aggregation: 'max' },
-      { fieldName: 'name', alias: 'Имя' },
+      { fieldName: 'name' },
+      { fieldName: 'name', alias: 'name_1' },
     ]);
 
     expect(map.get('Максимум')).toBe('Максимум');
-    expect(map.get('Имя')).toBe('name');
-    expect(map.get('timestamp')).toBe('timestamp');
+    expect(map.get('name')).toBe('name');
+    expect(map.get('name_1')).toBe('name_1');
+  });
+
+  it('sorts a non-aggregated clone by its alias so the arrow stays on the clone', () => {
+    const cloneColumns: Values = [
+      { value: 'name', label: 'Отчет по алкозамкам -> Наименование' },
+      { value: 'name#2', label: 'Отчет по алкозамкам -> Наименование_1' },
+    ];
+    const cloneFields: ReportSelectedFieldPayload[] = [
+      { fieldName: 'name', label: 'Отчет по алкозамкам -> Наименование' },
+      {
+        fieldName: 'name',
+        label: 'Отчет по алкозамкам -> Наименование_1',
+        alias: 'name_1',
+      },
+    ];
+
+    expect(
+      buildComposeSortParams(
+        [{ columnKey: 'name#2', direction: 'ASC' }],
+        undefined,
+        cloneFields,
+        cloneColumns,
+      ),
+    ).toEqual(['name_1,ASC']);
+
+    const map = buildReportSortFieldMap(cloneFields);
+    expect(map.get('name_1')).toBe('name_1');
+    expect(map.get('name')).toBe('name');
   });
 
   it('URL-encodes non-ASCII sort aliases and preserves the direction separator', () => {
