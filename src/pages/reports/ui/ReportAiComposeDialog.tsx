@@ -24,6 +24,7 @@ import {
   refineReportDraft,
 } from '@pages/reports/api/reportAiComposeApi';
 import { applyReportAiComposeDraftToStore } from '@pages/reports/lib/reportAiApplyDraft';
+import { resetReportsTablePaginationStorage } from '@pages/reports/lib/resetReportsTablePaginationStorage';
 import {
   buildReportAiDraftSummaryText,
   type ReportAiDraftSummaryLabels,
@@ -208,6 +209,7 @@ export function ReportAiComposeDialog({
 
       reportGenerationStore.getState().start();
       reportGenerationStore.getState().setPagination({ page: 0 });
+      resetReportsTablePaginationStorage(fetchSize);
 
       const result = await executeReportQuery(entityName, body, {
         page: 0,

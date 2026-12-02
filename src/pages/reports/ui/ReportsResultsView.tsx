@@ -113,9 +113,17 @@ export function ReportsResultsView() {
    * sortModel совпал с pageable.sort, либо пользователь явно сменил сортировку стрелкой.
    */
   const suppressSortFetchForReportKeyRef = useRef<string | null>(null);
+  /**
+   * После «Сформировать» page=0 уже в store/ответе, но remount Table + useSavedLocalTableSorts
+   * кратко вызывает setPage(N) из in-memory localStorage → второй query на страницу N.
+   * Пока latch === reportTableKey — игнорируем такие stale pagination callbacks.
+   */
+  const suppressPaginationFetchForReportKeyRef = useRef<string | null>(null);
   /** Предыдущий sortModel — чтобы отличить снятие стрелки пользователем от сброса DataGrid. */
   const prevGridSortModelRef = useRef(tableState.sortModel);
   const lastReportsRestoreKeyRef = useRef<string | null>(null);
+  const tablePageRef = useRef(tableState.page);
+  tablePageRef.current = tableState.page;
 
   const reportTableKey = useMemo(
     () =>
@@ -184,6 +192,7 @@ export function ReportsResultsView() {
   useLayoutEffect(() => {
     if (!queryContext) {
       lastSyncedReportKeyRef.current = null;
+      suppressPaginationFetchForReportKeyRef.current = null;
       const pageSize = pageSizeRef.current;
       resetReportsTablePaginationStorage(pageSize);
       setPagination({ page: 0, pageSize });
@@ -203,12 +212,29 @@ export function ReportsResultsView() {
     suppressSortFetchForReportKeyRef.current = reportTableKey;
     setSort(composeSort);
 
-    if (lastSyncedReportKeyRef.current === reportTableKey) {
+    const pageSize = pageSizeRef.current;
+    const keyChanged = lastSyncedReportKeyRef.current !== reportTableKey;
+    // Store уже page=0 после «Сформировать»; tableState/localStorage могут ещё держать N.
+    const storePage = reportGenerationStore.getState().pagination.page;
+    const needsFirstPageSync = storePage === 0 && tablePageRef.current !== 0;
+
+    if (keyChanged || needsFirstPageSync) {
+      // Переформирование → всегда 1-я страница; глушим stale setPage(N) после remount.
+      resetReportsTablePaginationStorage(pageSize);
+      suppressPaginationFetchForReportKeyRef.current = reportTableKey;
+      changeTableState({ page: 0, pageSize });
+      setPagination({ page: 0, pageSize });
+      safeReportGridApi(apiRef, (api) => {
+        api.setPage?.(0);
+        api.setPaginationModel?.({ page: 0, pageSize });
+      });
+    }
+
+    if (!keyChanged) {
       return;
     }
     lastSyncedReportKeyRef.current = reportTableKey;
 
-    const pageSize = pageSizeRef.current;
     const sortOnHiddenColumn = isReportSortFieldHidden(
       composeSort,
       queryContext.hiddenColumnKeys,
@@ -224,13 +250,11 @@ export function ReportsResultsView() {
           queryContext.body.selectedFields,
         );
 
-    changeTableState({ page: 0, pageSize });
     changeTableSorts(gridSortModel);
     safeReportGridApi(apiRef, (api) => {
       api.setSortModel?.(gridSortModel);
       api.setPage?.(0);
     });
-    setPagination({ page: 0, pageSize });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- sync once per reportTableKey
   }, [reportTableKey, queryContext]);
 
@@ -246,6 +270,8 @@ export function ReportsResultsView() {
     const { pagination, isGenerating } = reportGenerationStore.getState();
     if (isGenerating) return;
 
+    // Явный restore (карта и т.п.) — не глушить пагинацию.
+    suppressPaginationFetchForReportKeyRef.current = null;
     pageSizeRef.current = restore.pageSize;
     changeTableState({ page: restore.page, pageSize: restore.pageSize });
     setPagination({ page: restore.page, pageSize: restore.pageSize });
@@ -373,6 +399,26 @@ export function ReportsResultsView() {
       const pageSizeChanged = pagination.pageSize !== model.pageSize;
       const nextPage = pageSizeChanged ? 0 : model.page;
 
+      // Stale setPage(N) после remount «Сформировать» — без второго query на старую страницу.
+      if (
+        suppressPaginationFetchForReportKeyRef.current === reportTableKey &&
+        !pageSizeChanged &&
+        nextPage !== 0
+      ) {
+        safeReportGridApi(apiRef, (api) => {
+          api.setPage?.(0);
+          api.setPaginationModel?.({ page: 0, pageSize: model.pageSize });
+        });
+        changeTableState({ page: 0, pageSize: model.pageSize });
+        return;
+      }
+      if (
+        suppressPaginationFetchForReportKeyRef.current === reportTableKey &&
+        nextPage === 0
+      ) {
+        suppressPaginationFetchForReportKeyRef.current = null;
+      }
+
       if (
         !pageSizeChanged &&
         nextPage === pagination.page &&
@@ -385,7 +431,7 @@ export function ReportsResultsView() {
       changeTableState({ page: nextPage, pageSize: model.pageSize });
       void loadReportPage(nextPage, model.pageSize);
     },
-    [changeTableState, loadReportPage],
+    [apiRef, changeTableState, loadReportPage, reportTableKey],
   );
 
   // Стрелки грида → pageable.sort. После формирования модалки POST уже был —
