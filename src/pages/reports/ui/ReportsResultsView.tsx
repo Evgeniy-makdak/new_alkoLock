@@ -122,6 +122,11 @@ export function ReportsResultsView() {
    * Пока latch === reportTableKey — игнорируем такие stale pagination callbacks.
    */
   const suppressPaginationFetchForReportKeyRef = useRef<string | null>(null);
+  /**
+   * Возврат на вкладку «Отчёты» с уже открытой page N: кратко удерживаем N и
+   * не даём stale setPage(0) из localStorage уйти в loadReportPage(0).
+   */
+  const preservePaginationPageRef = useRef<number | null>(null);
   /** Предыдущий sortModel — чтобы отличить снятие стрелки пользователем от сброса DataGrid. */
   const prevGridSortModelRef = useRef(tableState.sortModel);
   const lastReportsRestoreKeyRef = useRef<string | null>(null);
@@ -196,6 +201,7 @@ export function ReportsResultsView() {
     if (!queryContext) {
       lastSyncedReportKeyRef.current = null;
       suppressPaginationFetchForReportKeyRef.current = null;
+      preservePaginationPageRef.current = null;
       const pageSize = pageSizeRef.current;
       resetReportsTablePaginationStorage(pageSize);
       setPagination({ page: 0, pageSize });
@@ -217,19 +223,23 @@ export function ReportsResultsView() {
 
     const pageSize = pageSizeRef.current;
     const keyChanged = lastSyncedReportKeyRef.current !== reportTableKey;
+    // Источник истины — store: после «Сформировать» там 0; после ухода на page N и
+    // возврата на вкладку — N (zustand живёт между unmount ReportsPage).
+    const storePagination = reportGenerationStore.getState().pagination;
+    const storePage = storePagination.page;
+    const storePageSize = storePagination.pageSize || pageSize;
     // Store уже page=0 после «Сформировать»; tableState/localStorage могут ещё держать N.
-    const storePage = reportGenerationStore.getState().pagination.page;
     const needsFirstPageSync = storePage === 0 && tablePageRef.current !== 0;
 
-    if (keyChanged || needsFirstPageSync) {
-      // Переформирование → всегда 1-я страница; глушим stale setPage(N) после remount.
-      resetReportsTablePageOnly(pageSize);
+    if (storePage === 0 && (keyChanged || needsFirstPageSync)) {
+      // Переформирование / первая страница → page 0; глушим stale setPage(N).
+      resetReportsTablePageOnly(storePageSize);
       suppressPaginationFetchForReportKeyRef.current = reportTableKey;
-      changeTableState({ page: 0, pageSize });
-      setPagination({ page: 0, pageSize });
+      changeTableState({ page: 0, pageSize: storePageSize });
+      setPagination({ page: 0, pageSize: storePageSize });
       safeReportGridApi(apiRef, (api) => {
         api.setPage?.(0);
-        api.setPaginationModel?.({ page: 0, pageSize });
+        api.setPaginationModel?.({ page: 0, pageSize: storePageSize });
       });
       // Не ждать обязательный page=0 callback — иначе latch может заблокировать page>0.
       const latchKey = reportTableKey;
@@ -242,6 +252,32 @@ export function ReportsResultsView() {
         queueMicrotask(() => requestAnimationFrame(clearLatch));
       } else {
         setTimeout(clearLatch, 0);
+      }
+    } else if (keyChanged && storePage > 0) {
+      // Remount вкладки «Отчёты»: тот же отчёт → UI на page N.
+      // /query не нужен, если lastResult уже с этой страницы; page=0 не запрашиваем.
+      suppressPaginationFetchForReportKeyRef.current = null;
+      preservePaginationPageRef.current = storePage;
+      pageSizeRef.current = storePageSize;
+      changeTableState({ page: storePage, pageSize: storePageSize });
+      safeReportGridApi(apiRef, (api) => {
+        api.setPage?.(storePage);
+        api.setPaginationModel?.({ page: storePage, pageSize: storePageSize });
+      });
+      const lastNumber = reportGenerationStore.getState().lastResult?.number;
+      if (typeof lastNumber === 'number' && lastNumber !== storePage) {
+        void reportGenerationStore.getState().loadReportPage(storePage, storePageSize);
+      }
+      const preservePage = storePage;
+      const clearPreserve = () => {
+        if (preservePaginationPageRef.current === preservePage) {
+          preservePaginationPageRef.current = null;
+        }
+      };
+      if (typeof queueMicrotask === 'function') {
+        queueMicrotask(() => requestAnimationFrame(clearPreserve));
+      } else {
+        setTimeout(clearPreserve, 0);
       }
     }
 
@@ -268,7 +304,8 @@ export function ReportsResultsView() {
     changeTableSorts(gridSortModel);
     safeReportGridApi(apiRef, (api) => {
       api.setSortModel?.(gridSortModel);
-      api.setPage?.(0);
+      // Не затирать page N при возврате на вкладку (store — источник истины).
+      api.setPage?.(storePage);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- sync once per reportTableKey
   }, [reportTableKey, queryContext]);
@@ -287,6 +324,7 @@ export function ReportsResultsView() {
 
     // Явный restore (карта и т.п.) — не глушить пагинацию.
     suppressPaginationFetchForReportKeyRef.current = null;
+    preservePaginationPageRef.current = null;
     pageSizeRef.current = restore.pageSize;
     changeTableState({ page: restore.page, pageSize: restore.pageSize });
     setPagination({ page: restore.page, pageSize: restore.pageSize });
@@ -432,6 +470,24 @@ export function ReportsResultsView() {
         nextPage === 0
       ) {
         suppressPaginationFetchForReportKeyRef.current = null;
+      }
+
+      // Возврат на вкладку: stale setPage(0) не должен уходить в /query page=0.
+      const preservePage = preservePaginationPageRef.current;
+      if (
+        preservePage != null &&
+        !pageSizeChanged &&
+        nextPage !== preservePage
+      ) {
+        safeReportGridApi(apiRef, (api) => {
+          api.setPage?.(preservePage);
+          api.setPaginationModel?.({ page: preservePage, pageSize: model.pageSize });
+        });
+        changeTableState({ page: preservePage, pageSize: model.pageSize });
+        return;
+      }
+      if (preservePage != null && nextPage === preservePage) {
+        preservePaginationPageRef.current = null;
       }
 
       if (
