@@ -4,7 +4,11 @@ import {
   stripDuplicateColumnSuffix,
 } from './reportColumnDuplicate';
 
-import type { ReportSelectedFieldPayload } from '../types/reportApiTypes';
+import type {
+  ReportQueryRequest,
+  ReportSelectedFieldPayload,
+} from '../types/reportApiTypes';
+import { resolveReportGroupByFieldNames } from '../types/reportApiTypes';
 
 /** UI-ключ строки состава для N-го вхождения fieldName (1 → path, 2+ → path#N). */
 export function reportSelectedFieldUiKey(fieldName: string, occurrence: number): string {
@@ -219,4 +223,40 @@ export function isReportSortApiFieldHidden(
 
 export function isReportDuplicateUiVisibilityKey(key: string): boolean {
   return isDuplicateColumnKey(key);
+}
+
+/**
+ * При groupBy: скрытые поля без aggregation и вне groupBy не эмитим в selectedFields
+ * (остаются только в filters / UI-составе) — иначе бэк 409 «не в Группировке».
+ * Видимые, агрегированные и поля из groupBy не трогаем. Без groupBy — no-op.
+ */
+export function omitHiddenUngroupedSelectedFields(
+  body: ReportQueryRequest,
+  hiddenColumnKeys: string[] | undefined,
+): ReportQueryRequest {
+  const groupBy = body.groupBy;
+  if (!groupBy?.length) return body;
+  if (!hiddenColumnKeys?.length) return body;
+
+  const selectedFields = body.selectedFields ?? [];
+  if (!selectedFields.length) return body;
+
+  const groupSet = new Set(resolveReportGroupByFieldNames(groupBy));
+  const occurrenceByPath = new Map<string, number>();
+  const next = selectedFields.filter((field) => {
+    const name = (field.fieldName ?? '').trim();
+    if (!name) return true;
+    const occurrence = (occurrenceByPath.get(name) ?? 0) + 1;
+    occurrenceByPath.set(name, occurrence);
+
+    if (!isReportSelectedFieldOccurrenceHidden(field, occurrence, hiddenColumnKeys)) {
+      return true;
+    }
+    if (groupSet.has(name)) return true;
+    if (String(field.aggregation ?? '').trim()) return true;
+    return false;
+  });
+
+  if (next.length === selectedFields.length) return body;
+  return { ...body, selectedFields: next };
 }

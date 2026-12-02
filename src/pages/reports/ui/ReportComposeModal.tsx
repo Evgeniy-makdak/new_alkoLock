@@ -56,7 +56,10 @@ import {
   applyReportTableFieldPresetDefaults,
 } from '@pages/reports/lib/reportTableFieldPresets';
 import { buildReportColumnHeaderLabelsFromComposeFields } from '@pages/reports/lib/reportSelectedFieldAliases';
-import { buildReportHiddenColumnKeys } from '@pages/reports/lib/reportColumnVisibility';
+import {
+  buildReportHiddenColumnKeys,
+  omitHiddenUngroupedSelectedFields,
+} from '@pages/reports/lib/reportColumnVisibility';
 import { areReportComposeFiltersComplete } from '@pages/reports/lib/reportOutputRow';
 import { restoreReportComposeTableFieldsFromQuery } from '@pages/reports/lib/restoreReportComposeTableFields';
 import {
@@ -1126,6 +1129,9 @@ export function ReportComposeModal({
         bodyWithGroup.selectedFields,
         composeSelectionForVisibility.map((item) => String(item.value ?? '')),
       );
+      // Скрытое поле только для фильтра при groupBy → не в selectedFields (иначе 409),
+      // условие остаётся в filters; UI-состав/глаз — в composeTableFields + hiddenColumnKeys.
+      const queryBody = omitHiddenUngroupedSelectedFields(bodyWithGroup, hiddenColumnKeys);
 
       const viewMode = normalizeReportViewMode(reportsStore.getState().viewMode);
       const fetchSize =
@@ -1133,7 +1139,7 @@ export function ReportComposeModal({
 
       // Один POST из модалки. queryContext/sort — только после успеха:
       // иначе ResultsView при ошибке шлёт второй усечённый query без sort и дублирует тост.
-      const result = await executeReportQuery(entityName, bodyWithGroup, {
+      const result = await executeReportQuery(entityName, queryBody, {
         page: 0,
         size: fetchSize,
         sort: sortParams,
@@ -1150,11 +1156,11 @@ export function ReportComposeModal({
         savedReportEntityNameRef.current;
       const columnHeaderLabels = buildReportColumnHeaderLabelsFromComposeFields(
         resolveComposeTableFieldsSelection(),
-        bodyWithGroup.selectedFields,
+        queryBody.selectedFields,
       );
       setQueryContext({
         entityName,
-        body: bodyWithGroup,
+        body: queryBody,
         // Подписи как в UI (с пробелами); `_` только в POST alias.
         columnHeaderLabels,
         // Порядок/подписи строк состава (клоны) — для edit после expand selectedFields.
