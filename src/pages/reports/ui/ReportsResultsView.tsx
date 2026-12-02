@@ -21,7 +21,10 @@ import {
   mapReportContentToResultGrid,
 } from '@pages/reports/lib/mapReportContentToResultGrid';
 import { buildReportChartFieldOptions } from '@pages/reports/lib/buildReportChartFieldOptions';
-import { resetReportsTablePaginationStorage } from '@pages/reports/lib/resetReportsTablePaginationStorage';
+import {
+  resetReportsTablePageOnly,
+  resetReportsTablePaginationStorage,
+} from '@pages/reports/lib/resetReportsTablePaginationStorage';
 import { buildReportColumnAliasMap } from '@pages/reports/lib/reportSelectedFieldAliases';
 import { shouldLoadVehicleLabelMaps } from '@pages/reports/lib/reportVehicleContext';
 import { getPrimaryReportOutputRow } from '@pages/reports/model/reportsStore';
@@ -220,7 +223,7 @@ export function ReportsResultsView() {
 
     if (keyChanged || needsFirstPageSync) {
       // Переформирование → всегда 1-я страница; глушим stale setPage(N) после remount.
-      resetReportsTablePaginationStorage(pageSize);
+      resetReportsTablePageOnly(pageSize);
       suppressPaginationFetchForReportKeyRef.current = reportTableKey;
       changeTableState({ page: 0, pageSize });
       setPagination({ page: 0, pageSize });
@@ -228,6 +231,18 @@ export function ReportsResultsView() {
         api.setPage?.(0);
         api.setPaginationModel?.({ page: 0, pageSize });
       });
+      // Не ждать обязательный page=0 callback — иначе latch может заблокировать page>0.
+      const latchKey = reportTableKey;
+      const clearLatch = () => {
+        if (suppressPaginationFetchForReportKeyRef.current === latchKey) {
+          suppressPaginationFetchForReportKeyRef.current = null;
+        }
+      };
+      if (typeof queueMicrotask === 'function') {
+        queueMicrotask(() => requestAnimationFrame(clearLatch));
+      } else {
+        setTimeout(clearLatch, 0);
+      }
     }
 
     if (!keyChanged) {

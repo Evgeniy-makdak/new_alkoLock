@@ -19,3 +19,13 @@ export function resetReportsTablePaginationStorage(pageSize = DEFAULT_REPORT_PAG
     pageSize: stored?.pageSize ?? pageSize,
   });
 }
+
+/** Только page → 0 при «Сформировать»; sortModel грида не трогаем. */
+export function resetReportsTablePageOnly(pageSize = DEFAULT_REPORT_PAGE_SIZE): void {
+  const stored = getItem<ReportsTableStorage>(StorageKeys.REPORTS_TABLE_SORTS);
+  setItem(StorageKeys.REPORTS_TABLE_SORTS, {
+    sortModel: stored?.sortModel ?? [],
+    page: 0,
+    pageSize: stored?.pageSize ?? pageSize,
+  });
+}

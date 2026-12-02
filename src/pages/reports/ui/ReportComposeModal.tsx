@@ -6,7 +6,7 @@ import { Box } from '@mui/material';
 
 import { appendNewlyDiscoveredReportTableDefaults } from '@pages/reports/lib/appendNewlyDiscoveredReportTableDefaults';
 import { REPORT_QUERY_TRANSPORT_ERROR, executeReportQuery } from '@pages/reports/api/reportsApi';
-import { resetReportsTablePaginationStorage } from '@pages/reports/lib/resetReportsTablePaginationStorage';
+import { resetReportsTablePageOnly } from '@pages/reports/lib/resetReportsTablePaginationStorage';
 import {
   buildGroupableColumnOptions,
   buildComposeGroupParams,
@@ -1115,7 +1115,7 @@ export function ReportComposeModal({
     reportGenerationStore.getState().start();
     setPagination({ page: 0 });
     // Иначе remount грида поднимает page N из REPORTS_TABLE_SORTS → второй /query.
-    resetReportsTablePaginationStorage(pagination.pageSize);
+    resetReportsTablePageOnly(pagination.pageSize);
 
     try {
       // Видимость по точным ключам строк состава (field / field#N) — клон не наследует глаз исходника.
