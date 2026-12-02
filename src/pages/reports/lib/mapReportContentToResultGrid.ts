@@ -228,6 +228,19 @@ function formatDynamicCellValue(
     );
   }
 
+  // Даты документов (birthDate / licenseIssueDate / licenseExpirationDate, тип DATE):
+  // isReportDateTimeField не считает их DATETIME, но формат ДД.ММ.ГГГГ нужен.
+  const dateOnlyPrecision = resolveReportDateTimePrecision(
+    resolvedFieldName || columnKey,
+    entityName,
+  );
+  const isDateOnlyField =
+    dateOnlyPrecision === 'day' ||
+    (fieldDef?.type ?? '').toUpperCase().trim() === 'DATE';
+  if (isDateOnlyField && typeof raw !== 'number') {
+    return formatReportTableDateTime(raw, 'day');
+  }
+
   if (fieldDef && isReportCoordinateField(fieldDef)) {
     return formatReportCoordinateDisplay(raw);
   }

@@ -61,7 +61,6 @@ import {
   stripDuplicateColumnSuffix,
 } from './reportColumnDuplicate';
 import { resolveBrowserReportTimeZone } from './buildReportGroupParam';
-import { resolveSemanticDateTimeFormatCode } from './formatReportTableDateTime';
 import { parseReportTableFieldDisplayParam } from './reportTableFieldDisplayParam';
 import { resolveEventsForFrontLevelFilterApiFieldName } from './eventsForFrontReportOptions';
 import {
@@ -404,19 +403,9 @@ function buildRowReportTableFields(
     ) {
       payload.aggregation = perField.code;
     }
-    // dateTimeFormat без UI в «Текущем составе»: по смыслу поля (день/минута).
-    // Группировка при наличии перезапишет через applyDateTimeFormatFromGroupRows.
-    const hasFormatters = Boolean(fieldDef?.availableDateTimeFormatters?.length);
-    const isDateTime = Boolean(fieldDef && isReportDateTimeField(fieldDef));
-    if (hasFormatters || isDateTime) {
-      payload.dateTimeFormat = resolveSemanticDateTimeFormatCode(
-        basePath,
-        context.entityMetadata.entityName,
-      );
-      if (context.browserTimeZone) {
-        payload.timeZone = context.browserTimeZone;
-      }
-    }
+    // dateTimeFormat/timeZone НЕ добавляем: формат «Дата» задаётся только секцией
+    // «Группировка» (см. applyDateTimeFormatFromGroupRows). Иначе бэк усекает даты
+    // в отчёте без группировки (timestamp → «2025-04-21 07:01» вместо полного значения).
     return [payload];
     });
   });

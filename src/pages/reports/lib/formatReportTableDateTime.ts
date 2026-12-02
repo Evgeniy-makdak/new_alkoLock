@@ -14,9 +14,9 @@ const DUP_SUFFIX_PATTERN = /#\d+$/;
 
 /**
  * Точность отображения по пути поля отчёта:
- * - секунды — события-моменты (timestamp, eventDate, event_date, vehicleBind.createdAt);
- * - день — даты документов (birthDate, licenseIssueDate, licenseExpirationDate);
- * - минуты — остальное (createdAt, lastModifiedAt, occurredAt, startedAt, __reportRowCreatedAt и т.п.).
+ * - секунды — дата-время (timestamp, eventDate, event_date, createdAt, lastModifiedAt,
+ *   occurredAt, startedAt, __reportRowCreatedAt и т.п.);
+ * - день — даты документов (birthDate, licenseIssueDate, licenseExpirationDate).
  *
  * @param entityName — корневая сущность отчёта; только для точечных исключений
  *   (AutoServiceHistory.createdAt → секунды), без влияния на прочие отчёты.
@@ -26,7 +26,7 @@ export function resolveReportDateTimePrecision(
   entityName?: string | null,
 ): ReportDateTimePrecision {
   const path = String(fieldPath ?? '').trim().replace(DUP_SUFFIX_PATTERN, '');
-  if (!path) return 'minute';
+  if (!path) return 'second';
   const leaf = path.includes('.') ? path.slice(path.lastIndexOf('.') + 1) : path;
   if (DATE_TIME_SECOND_LEAFS.has(leaf)) return 'second';
   // Дата установки алкозамка на ТС — момент времени, а не системный createdAt.
@@ -41,7 +41,7 @@ export function resolveReportDateTimePrecision(
     return 'second';
   }
   if (DATE_TIME_DAY_LEAFS.has(leaf)) return 'day';
-  return 'minute';
+  return 'second';
 }
 
 /**
@@ -56,30 +56,35 @@ export function resolveSemanticDateTimeFormatCode(
 }
 
 /**
- * Усечённые DATETIME из select (dateTimeFormat бэка) — без `T`, не прогонять через Date
- * (иначе «2025-03» / «2025-03-31 07» ломаются).
- * day `YYYY-MM-DD` → ДД.ММ.ГГГГ; остальное — как пришло.
+ * Усечённые DATETIME из select (dateTimeFormat бэка при «Группировке») — без `T`,
+ * не прогонять через Date (иначе «2025-03» / «2025-03-31 07» ломаются).
+ * Только меняем порядок компонентов на UI-формат, точность оставляем как у бэка:
+ * `YYYY` → `YYYY`; `YYYY-MM` → `ММ.ГГГГ`; `YYYY-MM-DD` → `ДД.ММ.ГГГГ`;
+ * `YYYY-MM-DD HH` → `ДД.ММ.ГГГГ ЧЧ`; `YYYY-MM-DD HH:mm` → `ДД.ММ.ГГГГ ЧЧ:ММ`.
+ * Ничего не дописываем (часы/минуты не раздуваем до секунд).
  */
 export function formatBackendTruncatedDateTime(raw: string): string | null {
   const trimmed = raw.trim();
   if (/^\d{4}$/.test(trimmed)) return trimmed;
-  if (/^\d{4}-\d{2}$/.test(trimmed)) return trimmed;
-  if (/^\d{4}-\d{2}-\d{2} \d{2}$/.test(trimmed)) return trimmed;
-  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(trimmed)) return trimmed;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-    const [year, month, day] = trimmed.split('-');
-    return `${day}.${month}.${year}`;
+  if (/^\d{4}-\d{2}$/.test(trimmed)) {
+    const [year, month] = trimmed.split('-');
+    return `${month}.${year}`;
   }
-  return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?: (\d{2})(?::(\d{2}))?)?$/.exec(trimmed);
+  if (!match) return null;
+  const [, year, month, day, hours, minutes] = match;
+  const datePart = `${day}.${month}.${year}`;
+  if (hours == null) return datePart;
+  return `${datePart} ${hours}${minutes != null ? `:${minutes}` : ''}`;
 }
 
 /**
- * ДД.ММ.ГГГГ ЧЧ:ММ для ячеек отчёта.
- * precision: 'second' — добавляет секунды (ЧЧ:ММ:СС); 'day' — без времени (ДД.ММ.ГГГГ).
+ * ДД.ММ.ГГГГ ЧЧ:ММ:СС для ячеек отчёта (общее правило).
+ * precision: 'day' — без времени (ДД.ММ.ГГГГ); 'minute' — без секунд (ЧЧ:ММ).
  */
 export function formatReportTableDateTime(
   value: unknown,
-  precision: ReportDateTimePrecision = 'minute',
+  precision: ReportDateTimePrecision = 'second',
 ): string {
   if (isReportEmptyValue(value)) {
     return REPORT_EMPTY_DISPLAY;
