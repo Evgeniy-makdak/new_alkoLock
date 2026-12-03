@@ -22,8 +22,8 @@ import {
 } from '@pages/reports/lib/mapReportContentToResultGrid';
 import { buildReportChartFieldOptions } from '@pages/reports/lib/buildReportChartFieldOptions';
 import {
-  resetReportsTablePageOnly,
   resetReportsTablePaginationStorage,
+  resetReportsTableStorageForForm,
 } from '@pages/reports/lib/resetReportsTablePaginationStorage';
 import { buildReportColumnAliasMap } from '@pages/reports/lib/reportSelectedFieldAliases';
 import { shouldLoadVehicleLabelMaps } from '@pages/reports/lib/reportVehicleContext';
@@ -232,8 +232,15 @@ export function ReportsResultsView() {
     const needsFirstPageSync = storePage === 0 && tablePageRef.current !== 0;
 
     if (storePage === 0 && (keyChanged || needsFirstPageSync)) {
-      // Переформирование / первая страница → page 0; глушим stale setPage(N).
-      resetReportsTablePageOnly(storePageSize);
+      // Переформирование / первая страница → page 0; sortModel = compose-sort
+      // этого отчёта (не стрелка предыдущего) — иначе 409 на чужом поле.
+      resetReportsTableStorageForForm(
+        storePageSize,
+        buildReportGridSortModelFromSortParams(
+          composeSort,
+          queryContext.body.selectedFields,
+        ),
+      );
       suppressPaginationFetchForReportKeyRef.current = reportTableKey;
       changeTableState({ page: 0, pageSize: storePageSize });
       setPagination({ page: 0, pageSize: storePageSize });

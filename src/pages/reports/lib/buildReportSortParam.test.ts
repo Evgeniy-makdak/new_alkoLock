@@ -5,9 +5,11 @@ import type { ReportSelectedFieldPayload } from '../types/reportApiTypes';
 import {
   buildComposeSortParams,
   buildReportSortFieldMap,
+  buildReportSortParams,
   encodeReportSortParamForQuery,
   parseComposeSortRowsFromSortParams,
 } from './buildReportSortParam';
+import { SortsTypes } from '@shared/config/queryParamsEnums';
 
 jest.mock('./reportEntityCompositeFields', () => ({
   expandCompositeFieldPath: (path: string): string[] => path.split('.'),
@@ -97,5 +99,19 @@ describe('report sort aliases', () => {
     );
     expect(decodeURIComponent(encodeReportSortParamForQuery('Максимум,ASC'))).toBe('Максимум,ASC');
     expect(encodeReportSortParamForQuery('timestamp,DESC')).toBe('timestamp,DESC');
+  });
+
+  it('ignores stale grid sort fields that are absent from the current report map', () => {
+    const map = buildReportSortFieldMap([
+      { fieldName: 'timestamp' },
+      { fieldName: 'id', aggregation: 'count' },
+    ]);
+
+    expect(
+      buildReportSortParams([{ field: 'email', sort: SortsTypes.asc }], map),
+    ).toEqual([]);
+    expect(
+      buildReportSortParams([{ field: 'timestamp', sort: SortsTypes.desc }], map),
+    ).toEqual(['timestamp,DESC']);
   });
 });

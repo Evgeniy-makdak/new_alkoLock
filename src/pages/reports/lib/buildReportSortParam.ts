@@ -123,9 +123,17 @@ export function buildReportSortParams(
   }
 
   const contentKey = REPORT_GRID_FIELD_TO_CONTENT_KEY[item.field] ?? item.field;
-  const apiField =
-    sortFieldByColumn.get(contentKey) ??
-    resolveReportSortApiFieldForQuery(contentKey, groupBy);
+  // Если карта колонок текущего отчёта уже есть — не резолвим «чужие» поля
+  // из sortModel предыдущего отчёта (email/birthdate → 409).
+  const fromMap = sortFieldByColumn.get(contentKey);
+  if (fromMap) {
+    const direction = item.sort === SortsTypes.asc ? 'ASC' : 'DESC';
+    return [`${fromMap},${direction}`];
+  }
+  if (sortFieldByColumn.size > 0) {
+    return [];
+  }
+  const apiField = resolveReportSortApiFieldForQuery(contentKey, groupBy);
   if (!apiField) return [];
   const direction = item.sort === SortsTypes.asc ? 'ASC' : 'DESC';
   return [`${apiField},${direction}`];

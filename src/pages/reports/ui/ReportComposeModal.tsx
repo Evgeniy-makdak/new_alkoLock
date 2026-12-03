@@ -6,7 +6,7 @@ import { Box } from '@mui/material';
 
 import { appendNewlyDiscoveredReportTableDefaults } from '@pages/reports/lib/appendNewlyDiscoveredReportTableDefaults';
 import { REPORT_QUERY_TRANSPORT_ERROR, executeReportQuery } from '@pages/reports/api/reportsApi';
-import { resetReportsTablePageOnly } from '@pages/reports/lib/resetReportsTablePaginationStorage';
+import { resetReportsTableStorageForForm } from '@pages/reports/lib/resetReportsTablePaginationStorage';
 import {
   buildGroupableColumnOptions,
   buildComposeGroupParams,
@@ -19,6 +19,7 @@ import {
 } from '@pages/reports/lib/buildReportGroupParam';
 import {
   buildComposeSortParams,
+  buildReportGridSortModelFromSortParams,
   parseComposeSortRowsFromSortParams,
 } from '@pages/reports/lib/buildReportSortParam';
 import { buildReportQueryRequest } from '@pages/reports/lib/buildReportQueryRequest';
@@ -1117,8 +1118,12 @@ export function ReportComposeModal({
     const branchIds = isSuperAdmin ? reportComposeBranchValuesToIds(selectedBranchOffices) : [];
     reportGenerationStore.getState().start();
     setPagination({ page: 0 });
-    // Иначе remount грида поднимает page N из REPORTS_TABLE_SORTS → второй /query.
-    resetReportsTablePageOnly(pagination.pageSize);
+    // page=0 и sortModel = compose-sort этого отчёта (часто []), иначе remount
+    // поднимает стрелку/sort старого отчёта → 409 на чужом поле.
+    resetReportsTableStorageForForm(
+      pagination.pageSize,
+      buildReportGridSortModelFromSortParams(sortParams, bodyWithGroup.selectedFields),
+    );
 
     try {
       // Видимость по точным ключам строк состава (field / field#N) — клон не наследует глаз исходника.
@@ -1279,6 +1284,7 @@ export function ReportComposeModal({
                 setComposeHavingLogicOperator('and');
                 // Не clearResults(): уже сформированный отчёт на экране должен
                 // оставаться до нового «Сформировать» / отмены edit (как при create+cancel).
+                // pageable.sort / LS sort сбрасываются только при успешном «Сформировать».
               }}
             />
             {showColumnsSection ? (
