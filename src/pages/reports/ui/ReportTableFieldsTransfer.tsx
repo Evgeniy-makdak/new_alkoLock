@@ -48,6 +48,7 @@ import {
   stripDuplicateColumnSuffix,
 } from '@pages/reports/lib/reportColumnDuplicate';
 import { isReportIdentifierFieldPath } from '@pages/reports/lib/reportTableFieldIdentifier';
+import { isValidReportColumnHeaderLabel } from '@pages/reports/lib/reportSelectedFieldAliases';
 
 import composeStyles from './ReportComposeModal.module.scss';
 
@@ -457,13 +458,20 @@ export function ReportTableFieldsTransfer({
   };
 
   /**
-   * Rename без клона пишет только в label (alias в POST не уходит) —
-   * любая непустая надпись допустима. Пустое имя колонки запрещаем.
+   * Rename пишет только в label (alias в POST не уходит). Запрещаем пустое имя
+   * и символы вне допустимого набора (буквы/цифры/пробел/.,;()-+=[]<>).
+   * Системный постфикс клона «_N» исключается из проверки.
    */
   const getRenameLabelValidationError = (draft: string): string | null => {
     if (!draft.trim()) {
       return t('reports.tableFieldAliasEmpty', {
         defaultValue: 'Название колонки не может быть пустым',
+      });
+    }
+    if (!isValidReportColumnHeaderLabel(draft)) {
+      return t('reports.tableFieldAliasInvalidChars', {
+        defaultValue:
+          'Название колонки может содержать только буквы, цифры, пробел и символы . , ; ( ) - + = [ ] < >',
       });
     }
     return null;
