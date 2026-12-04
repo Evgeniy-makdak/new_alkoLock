@@ -235,7 +235,19 @@ export function buildReportColumnHeaderLabelsFromComposeFields(
     occurrenceByPath.set(path, occurrence);
 
     const wantKey = occurrence > 1 ? buildDuplicateColumnKey(path, occurrence) : path;
-    let uiIdx = remainingUi.findIndex((row) => row.base === path);
+    // Клон (alias вида «…_N») сопоставляем по ключу строки «path#(N+1)», а не по
+    // occurrence: при скрытом (исключённом из selectedFields) оригинале occurrence
+    // клона = 1 и он матчился на строку оригинала, наследуя его подпись.
+    const aliasCloneMatch = alias.match(/_(\d+)$/);
+    const aliasCloneSequence = aliasCloneMatch ? Number(aliasCloneMatch[1]) : 0;
+    let uiIdx = -1;
+    if (aliasCloneSequence >= 1) {
+      const aliasKey = buildDuplicateColumnKey(path, aliasCloneSequence + 1);
+      uiIdx = remainingUi.findIndex((row) => row.key === aliasKey);
+    }
+    if (uiIdx < 0) {
+      uiIdx = remainingUi.findIndex((row) => row.base === path);
+    }
     if (uiIdx < 0) {
       uiIdx = remainingUi.findIndex((row) => row.key === wantKey);
     }

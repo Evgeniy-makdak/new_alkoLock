@@ -158,6 +158,18 @@ describe('cloned report column labels', () => {
     expect(restoreReportComposeTableFieldsFromQuery(selectedFields, labels)).toEqual(tableFields);
   });
 
+  it('keeps the clone label when the original is omitted (hidden)', () => {
+    const tableFields = [
+      { value: 'user.fullName', label: 'Пользователь -> Пользователь' },
+      { value: 'user.fullName#2', label: 'Пользователь -> Пользователь_1' },
+    ];
+    // Оригинал скрыт и исключён из selectedFields (omit) — остаётся только клон.
+    const selectedFields = [{ fieldName: 'user.fullName', alias: 'fullName_1' }];
+    const labels = buildReportColumnHeaderLabelsFromComposeFields(tableFields, selectedFields);
+
+    expect(labels['fullName_1']).toBe('Пользователь -> Пользователь_1');
+  });
+
   it('preserves a user-edited clone alias without restoring the entity prefix', () => {
     const tableFields = [
       { value: 'user.name#2', label: 'Пользователь -> Короткое имя_1' },
