@@ -41,12 +41,15 @@ describe('omitHiddenUngroupedSelectedFields', () => {
     ).toEqual(body);
   });
 
-  it('is a no-op without groupBy', () => {
+  it('drops a hidden non-aggregated field even without groupBy', () => {
     const body: ReportQueryRequest = {
       selectedFields: [{ fieldName: 'user' }, { fieldName: 'timestamp' }],
       filters: [{ fieldName: 'user', operator: 'eq', values: [1] }],
     };
 
-    expect(omitHiddenUngroupedSelectedFields(body, ['user'])).toBe(body);
+    const next = omitHiddenUngroupedSelectedFields(body, ['user']);
+    expect(next.selectedFields).toEqual([{ fieldName: 'timestamp' }]);
+    expect(next.filters).toEqual(body.filters);
+    expect(next.groupBy).toBeUndefined();
   });
 });

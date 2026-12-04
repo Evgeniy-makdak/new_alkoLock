@@ -989,7 +989,7 @@
     "tableFieldRenameHint": "Select a row to move it. Use the pencil button on the right to rename.",
     "tableFieldRenameAria": "Column title: {{field}}",
     "tableFieldAliasEmpty": "Column title cannot be empty",
-    "tableFieldAliasInvalidChars": "Column title may contain only letters, digits, space, and the characters . , ; ( ) - + = [ ] < >",
+    "tableFieldAliasInvalidChars": "Column title may contain only letters, digits, space, underscore, and the characters . , ; ( ) - + = [ ] < >",
     "tableFieldsDialogEmpty": "No fields available for the report",
     "totalEvents": "Events in selection",
     "chartByDay": "Trend by day",

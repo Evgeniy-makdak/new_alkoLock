@@ -28,17 +28,16 @@ export function isValidReportFieldAliasForApi(alias: string): boolean {
 
 /**
  * Допустимые символы в названии (алиасе) колонки отчёта:
- * буквы (лат./кириллица + ё/Ё), цифры, пробел и символы . , ; ( ) - + = [ ] < >.
- * Системный постфикс клона «_N» (его формирует UI) из проверки исключается,
- * чтобы подтверждение переименования клона без правок не считалось ошибкой.
+ * буквы (лат./кириллица + ё/Ё), цифры, пробел, нижнее подчёркивание и
+ * символы . , ; ( ) - + = [ ] < >.
  */
-const REPORT_COLUMN_HEADER_ALLOWED_CHARS = /^[a-zA-Zа-яА-ЯёЁ0-9.,;()\-+=[\]<> ]*$/;
+const REPORT_COLUMN_HEADER_ALLOWED_CHARS = /^[a-zA-Zа-яА-ЯёЁ0-9_.,;()\-+=[\]<> ]*$/;
 
 /** Валидация отображаемого названия (алиаса) колонки отчёта по допустимым символам. */
 export function isValidReportColumnHeaderLabel(label: string): boolean {
   const trimmed = label.trim();
   if (!trimmed) return false;
-  return REPORT_COLUMN_HEADER_ALLOWED_CHARS.test(trimmed.replace(/_\d+$/, ''));
+  return REPORT_COLUMN_HEADER_ALLOWED_CHARS.test(trimmed);
 }
 
 /**

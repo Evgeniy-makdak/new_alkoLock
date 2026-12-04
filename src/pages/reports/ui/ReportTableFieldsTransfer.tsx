@@ -472,8 +472,7 @@ export function ReportTableFieldsTransfer({
 
   /**
    * Rename пишет только в label (alias в POST не уходит). Запрещаем пустое имя
-   * и символы вне допустимого набора (буквы/цифры/пробел/.,;()-+=[]<>).
-   * Системный постфикс клона «_N» исключается из проверки.
+   * и символы вне допустимого набора (буквы/цифры/пробел/_/.,;()-+=[]<>).
    */
   const getRenameLabelValidationError = (draft: string): string | null => {
     if (!draft.trim()) {
@@ -484,7 +483,7 @@ export function ReportTableFieldsTransfer({
     if (!isValidReportColumnHeaderLabel(draft)) {
       return t('reports.tableFieldAliasInvalidChars', {
         defaultValue:
-          'Название колонки может содержать только буквы, цифры, пробел и символы . , ; ( ) - + = [ ] < >',
+          'Название колонки может содержать только буквы, цифры, пробел, нижнее подчёркивание и символы . , ; ( ) - + = [ ] < >',
       });
     }
     return null;

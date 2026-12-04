@@ -226,22 +226,22 @@ export function isReportDuplicateUiVisibilityKey(key: string): boolean {
 }
 
 /**
- * При groupBy: скрытые поля без aggregation и вне groupBy не эмитим в selectedFields
- * (остаются только в filters / UI-составе) — иначе бэк 409 «не в Группировке».
- * Видимые, агрегированные и поля из groupBy не трогаем. Без groupBy — no-op.
+ * Скрытые поля состава без aggregation и вне groupBy не эмитим в selectedFields
+ * (остаются только в filters / UI-составе):
+ * - при groupBy — иначе бэк 409 «не в Группировке»;
+ * - без groupBy — скрытая колонка не нужна в ответе.
+ * Видимые, агрегированные и поля из groupBy не трогаем.
  */
 export function omitHiddenUngroupedSelectedFields(
   body: ReportQueryRequest,
   hiddenColumnKeys: string[] | undefined,
 ): ReportQueryRequest {
-  const groupBy = body.groupBy;
-  if (!groupBy?.length) return body;
   if (!hiddenColumnKeys?.length) return body;
 
   const selectedFields = body.selectedFields ?? [];
   if (!selectedFields.length) return body;
 
-  const groupSet = new Set(resolveReportGroupByFieldNames(groupBy));
+  const groupSet = new Set(resolveReportGroupByFieldNames(body.groupBy));
   const occurrenceByPath = new Map<string, number>();
   const next = selectedFields.filter((field) => {
     const name = (field.fieldName ?? '').trim();
