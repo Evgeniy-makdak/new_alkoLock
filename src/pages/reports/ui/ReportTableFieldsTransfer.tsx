@@ -66,6 +66,11 @@ export type ReportTableFieldsTransferProps = {
   onVisibilityChange?: (fieldPath: string, visible: boolean) => void;
   /** Ключи, которые нельзя убрать из «Текущего состава». */
   lockedChosenKeys?: string[];
+  /**
+   * Уведомление о наличии ошибки валидации названия колонки при переименовании
+   * (пустое имя или запрещённые символы) — для блокировки кнопки «Сформировать отчёт».
+   */
+  onRenameErrorChange?: (hasError: boolean) => void;
 };
 
 function fieldKey(item: Value): string {
@@ -206,6 +211,7 @@ export function ReportTableFieldsTransfer({
   hiddenByKey = {},
   onVisibilityChange,
   lockedChosenKeys = [],
+  onRenameErrorChange,
 }: ReportTableFieldsTransferProps) {
   const lockedChosen = useMemo(() => new Set(lockedChosenKeys.map(String)), [lockedChosenKeys]);
   const { t, i18n } = useTranslation();
@@ -222,6 +228,12 @@ export function ReportTableFieldsTransfer({
   const [renameError, setRenameError] = useState<string | null>(null);
   /** Алиасы колонок по fieldName — сохраняются при переносе между списками. */
   const [customLabelsByKey, setCustomLabelsByKey] = useState<Record<string, string>>({});
+
+  // Сообщаем родителю о наличии ошибки переименования (пустое имя / запрещённые
+  // символы), чтобы кнопка «Сформировать отчёт» была неактивна.
+  useEffect(() => {
+    onRenameErrorChange?.(renameError != null);
+  }, [renameError, onRenameErrorChange]);
 
   const defaultLabelsByValue = useMemo(() => {
     const map: Record<string, string> = {};
@@ -278,6 +290,7 @@ export function ReportTableFieldsTransfer({
     setScrollIndexAvailable(null);
     setScrollIndexChosen(null);
     setRenamingKey(null);
+    setRenameError(null);
     setCustomLabelsByKey((prev) => collectCustomLabelsFromValues(valueRef.current, prev));
   }, [optionsKey]);
 

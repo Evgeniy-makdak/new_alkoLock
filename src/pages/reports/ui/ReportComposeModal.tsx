@@ -56,7 +56,10 @@ import {
   applyReportTableFieldPresetAvailable,
   applyReportTableFieldPresetDefaults,
 } from '@pages/reports/lib/reportTableFieldPresets';
-import { buildReportColumnHeaderLabelsFromComposeFields } from '@pages/reports/lib/reportSelectedFieldAliases';
+import {
+  buildReportColumnHeaderLabelsFromComposeFields,
+  isValidReportColumnHeaderLabel,
+} from '@pages/reports/lib/reportSelectedFieldAliases';
 import {
   buildReportHiddenColumnKeys,
   omitHiddenUngroupedSelectedFields,
@@ -232,6 +235,13 @@ export function ReportComposeModal({
   const editBaselineFingerprintRef = useRef<string | null>(null);
   const editBaselineCapturedRef = useRef(false);
   const [editBaselineVersion, setEditBaselineVersion] = useState(0);
+  /** Есть ошибка валидации названия колонки при переименовании — блокируем «Сформировать». */
+  const [renameHeaderError, setRenameHeaderError] = useState(false);
+  // Сброс ошибки переименования при каждом открытии модалки — иначе кнопка
+  // «Сформировать» могла остаться неактивной после переоткрытия.
+  useEffect(() => {
+    if (open) setRenameHeaderError(false);
+  }, [open]);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -473,6 +483,16 @@ export function ReportComposeModal({
     const key = String(item.value);
     return tableFieldHiddenByPath[key] !== true;
   });
+
+  // Заголовки (алиасы) колонок состава с запрещёнными символами — «Сформировать» недоступно.
+  const hasInvalidColumnHeaderLabels = useMemo(
+    () =>
+      tableFieldsSelection.some((item) => {
+        const label = String(item.label ?? '').trim();
+        return label !== '' && !isValidReportColumnHeaderLabel(label);
+      }),
+    [tableFieldsSelection],
+  );
 
   const composeFiltersComplete = useMemo(() => {
     if (!metadata) return true;
@@ -1303,6 +1323,7 @@ export function ReportComposeModal({
                     onDisplayParamChange={handleTableFieldDisplayParamChange}
                     hiddenByKey={tableFieldHiddenByPath}
                     onVisibilityChange={handleTableFieldVisibilityChange}
+                    onRenameErrorChange={setRenameHeaderError}
                   />
                 </ReportComposeSection>
               </div>
@@ -1387,7 +1408,7 @@ export function ReportComposeModal({
             (document.activeElement as HTMLElement | null)?.blur?.();
           }}>
           <Button
-            disabled={!canFormReport || isGenerating}
+            disabled={!canFormReport || hasInvalidColumnHeaderLabels || renameHeaderError || isGenerating}
             onClick={() => void handleFormReport()}>
             {t('reports.formReport')}
           </Button>
