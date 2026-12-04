@@ -300,17 +300,15 @@ export function syncGroupByAliasesFromSelectedFields(
     if (item.alias?.trim()) return item;
     const name = item.fieldName?.trim();
     if (!name) return item;
+    // Только записи БЕЗ aggregation: иначе fallback на COUNT-клон даёт
+    // groupBy.alias = «Пользователь_1» / user_1 → 409 «нельзя в группировке и COUNT».
     const bare = selectedFields.filter(
       (field) =>
         field.fieldName?.trim() === name && !String(field.aggregation ?? '').trim(),
     );
-    // Клоны (несколько bare с одним fieldName): alias уже выставлен в
-    // buildComposeGroupParams по dup-index — не подставляем чужой alias клона.
-    if (bare.length > 1) return item;
-    const alias =
-      bare[0]?.alias?.trim() ||
-      selectedFields.find((field) => field.fieldName?.trim() === name && field.alias?.trim())
-        ?.alias?.trim();
+    // 0 bare — не из чего брать; >1 bare (клоны) — alias уже из buildComposeGroupParams.
+    if (bare.length !== 1) return item;
+    const alias = bare[0]?.alias?.trim();
     return alias ? { ...item, alias } : item;
   });
 }
