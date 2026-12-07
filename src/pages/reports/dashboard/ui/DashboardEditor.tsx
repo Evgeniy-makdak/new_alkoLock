@@ -256,7 +256,8 @@ export function DashboardEditor({ dashboard, onBack }: Props) {
           'Сформируйте отчёт во вкладке «Отчёты», затем привяжите его к ячейке сетки.',
         )}
       </Typography>
-      {storeError || linkError ? (
+      {/* Ошибки прав доступа показываем snackbar’ом в диалоге — не дублируем под тулбаром. */}
+      {!accessOpen && (storeError || linkError) ? (
         <Typography variant="body2" color="error">
           {linkError || storeError}
         </Typography>

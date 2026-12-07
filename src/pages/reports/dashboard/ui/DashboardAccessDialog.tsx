@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { enqueueSnackbar } from 'notistack';
 
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import PersonAddAlt1Icon from '@mui/icons-material/PersonAddAlt1';
@@ -36,6 +37,27 @@ const USER_PAGE_SIZE = 20;
 
 type UserOption = { id: number; label: string };
 
+/** 409 «Пользователи не найдены: [id,…]» → ФИО из локального списка прав. */
+function formatDashboardAccessErrorMessage(
+  raw: string,
+  rows: DashboardAccessEntry[],
+): string {
+  const match = raw.match(/Пользователи не найдены:\s*\[([^\]]+)\]/i);
+  if (!match) return raw;
+  const labelsById = new Map(rows.map((row) => [row.userId, row.userLabel]));
+  const labels = match[1]
+    .split(',')
+    .map((part) => {
+      const id = Number(part.trim());
+      if (!Number.isFinite(id)) return part.trim();
+      const label = (labelsById.get(id) ?? '').trim();
+      return label || `ID ${id}`;
+    })
+    .filter(Boolean);
+  if (!labels.length) return raw;
+  return `Пользователи не найдены: [${labels.join(', ')}]`;
+}
+
 type Props = {
   open: boolean;
   dashboard: ReportDashboard | null;
@@ -54,10 +76,6 @@ export function DashboardAccessDialog({ open, dashboard, onClose }: Props) {
   };
 
   const setAccessList = dashboardStore((s) => s.setAccessList);
-  const storeError = dashboardStore((s) => s.error);
-  const [saveFailed, setSaveFailed] = useState(false);
-  const [revokingUserId, setRevokingUserId] = useState<number | null>(null);
-  const revokeAccess = dashboardStore((s) => s.revokeAccess);
   const [rows, setRows] = useState<DashboardAccessEntry[]>([]);
   const [userOptions, setUserOptions] = useState<UserOption[]>([]);
   const [inputValue, setInputValue] = useState('');
@@ -107,7 +125,8 @@ export function DashboardAccessDialog({ open, dashboard, onClose }: Props) {
     setSelectedLevel('view');
     setInputValue('');
     setSearchQuery('');
-    setSaveFailed(false);
+    // Не оставляем чужую ошибку store под диалогом (редактор тоже читает store.error).
+    dashboardStore.setState({ error: null });
   }, [open, dashboardId]);
 
   /** «Сохранить» активна только после изменений в списке прав. */
@@ -213,60 +232,34 @@ export function DashboardAccessDialog({ open, dashboard, onClose }: Props) {
     clearUserField();
   }, [selectedUser, selectedLevel, clearUserField]);
 
-  // Право, уже выданное на бэке, отзывается сразу (revoke); добавленное, но не сохранённое — просто убирается.
-  const handleRemoveRow = useCallback(
-    async (userId: number) => {
-      if (!dashboard) return;
-      const savedOnBackend = dashboard.access.some((entry) => entry.userId === userId);
-      if (!savedOnBackend) {
-        setRows((prev) => prev.filter((item) => item.userId !== userId));
-        return;
-      }
-      setRevokingUserId(userId);
-      setSaveFailed(false);
-      try {
-        const revoked = await revokeAccess(dashboard.id, userId);
-        if (revoked) {
-          setRows((prev) => prev.filter((item) => item.userId !== userId));
-        } else {
-          setSaveFailed(true);
-        }
-      } finally {
-        setRevokingUserId(null);
-      }
-    },
-    [dashboard, revokeAccess],
-  );
+  // Удаление только локально (как добавление): на бэк уходит при «Сохранить», «Отмена» откатывает.
+  const handleRemoveRow = useCallback((userId: number) => {
+    setRows((prev) => prev.filter((item) => item.userId !== userId));
+  }, []);
 
   const handleSave = useCallback(async () => {
     if (!dashboard) return;
     setSaving(true);
-    setSaveFailed(false);
     try {
       const saved = await setAccessList(dashboard.id, rows);
       if (saved) {
         onClose();
-      } else {
-        setSaveFailed(true);
-        // 409 «Пользователи не найдены: [id,…]» — убираем отклонённых из локального списка
-        const message = dashboardStore.getState().error ?? '';
-        const match = message.match(/\[([^\]]+)\]/);
-        if (match) {
-          const rejected = new Set(
-            match[1]
-              .split(',')
-              .map((part) => Number(part.trim()))
-              .filter((id) => Number.isFinite(id)),
-          );
-          if (rejected.size) {
-            setRows((prev) => prev.filter((row) => !rejected.has(row.userId)));
-          }
-        }
+        return;
       }
+      // Одна красная плашка (snackbar), ФИО вместо id; store.error чистим — иначе дубль в редакторе.
+      const raw = dashboardStore.getState().error ?? '';
+      dashboardStore.setState({ error: null });
+      enqueueSnackbar(
+        formatDashboardAccessErrorMessage(raw, rows) ||
+          t('reports.dashboard.accessSaveFailed', {
+            defaultValue: 'Не удалось сохранить права доступа',
+          }),
+        { variant: 'error' },
+      );
     } finally {
       setSaving(false);
     }
-  }, [dashboard, rows, setAccessList, onClose]);
+  }, [dashboard, rows, setAccessList, onClose, t]);
 
   if (!dashboard) return null;
 
@@ -306,9 +299,9 @@ export function DashboardAccessDialog({ open, dashboard, onClose }: Props) {
                 </Typography>
                 <IconButton
                   size="small"
-                  disabled={revokingUserId != null || saving}
+                  disabled={saving}
                   aria-label={t('reports.dashboard.accessRevoke', { defaultValue: 'Отозвать' })}
-                  onClick={() => void handleRemoveRow(row.userId)}>
+                  onClick={() => handleRemoveRow(row.userId)}>
                   <DeleteOutlineIcon fontSize="small" />
                 </IconButton>
               </div>
@@ -397,11 +390,6 @@ export function DashboardAccessDialog({ open, dashboard, onClose }: Props) {
             {t('common.add', { defaultValue: 'Добавить' })}
           </Button>
         </div>
-        {saveFailed && storeError ? (
-          <Typography variant="body2" color="error" sx={{ mt: 1.5 }}>
-            {storeError}
-          </Typography>
-        ) : null}
       </DialogContent>
       <DialogActions>
         <Button
