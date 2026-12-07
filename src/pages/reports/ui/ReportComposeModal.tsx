@@ -92,7 +92,7 @@ import type { ReportComposeSortRow } from '@pages/reports/types/reportComposeSor
 import { ReportComposeForm } from './ReportComposeForm';
 import composeStyles from './ReportComposeModal.module.scss';
 import {
-  ReportComposeBranchSelect,
+  // ReportComposeBranchSelect, // временно скрыт в футере «Создать новый отчёт»
   reportComposeBranchValuesToIds,
 } from './ReportComposeBranchSelect';
 import { ReportComposeGroupSection } from './ReportComposeGroupSection';
@@ -1391,15 +1391,16 @@ export function ReportComposeModal({
         </Box>
       }
       buttons={[
-        ...(isSuperAdmin
-          ? [
-              <ReportComposeBranchSelect
-                key="branch"
-                value={selectedBranchOffices}
-                onChange={setSelectedBranchOffices}
-              />,
-            ]
-          : []),
+        // Временно скрыто: контрол «Филиалы» в футере compose (вернуть при необходимости).
+        // ...(isSuperAdmin
+        //   ? [
+        //       <ReportComposeBranchSelect
+        //         key="branch"
+        //         value={selectedBranchOffices}
+        //         onChange={setSelectedBranchOffices}
+        //       />,
+        //     ]
+        //   : []),
         <div
           key="actions"
           className={composeStyles.composeFooterButtons}
