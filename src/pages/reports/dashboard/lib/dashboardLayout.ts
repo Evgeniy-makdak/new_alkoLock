@@ -46,7 +46,12 @@ export function canFitDashboardWidgets(
   return countDashboardWidgets(layout) <= rows * cols;
 }
 
-/** Пересоздаёт сетку, сохраняя виджеты по координатам (row,col), где возможно. */
+/**
+ * Пересоздаёт сетку, упаковывая виджеты по порядку ячеек (row → col),
+ * как applyLayoutPreference / packWidgetsIntoLayout.
+ * Сохранение только по (row,col) при сужении столбцов теряло виджеты из col≥1.
+ * Id ячеек с виджетами сохраняем — чтобы не remount’ить карточки отчётов.
+ */
 export function resizeDashboardLayout(
   layout: DashboardLayout,
   nextRows: number,
@@ -55,16 +60,22 @@ export function resizeDashboardLayout(
 ): DashboardLayout {
   const rows = Math.max(1, Math.min(6, Math.floor(nextRows) || 1));
   const cols = Math.max(1, Math.min(6, Math.floor(nextCols) || 1));
-  const byKey = new Map(layout.cells.map((cell) => [`${cell.row}:${cell.col}`, cell] as const));
+  const filled = layout.cells
+    .slice()
+    .sort((a, b) => a.row - b.row || a.col - b.col)
+    .filter((cell) => cell.widget != null);
   const cells: DashboardCell[] = [];
+  let widgetIndex = 0;
   for (let row = 0; row < rows; row += 1) {
     for (let col = 0; col < cols; col += 1) {
-      const prev = byKey.get(`${row}:${col}`);
+      const source = filled[widgetIndex];
+      const widget = source?.widget ?? null;
+      if (source) widgetIndex += 1;
       cells.push({
-        id: prev?.id ?? createCellId(),
+        id: source?.id ?? createCellId(),
         row,
         col,
-        widget: prev?.widget ?? null,
+        widget,
       });
     }
   }

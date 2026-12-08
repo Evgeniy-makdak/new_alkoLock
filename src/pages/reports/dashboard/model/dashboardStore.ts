@@ -830,12 +830,27 @@ export const dashboardStore = create<DashboardState>((set, get) => ({
   setAccessList: async (dashboardId, access) => {
     const backendId = parseBackendDashboardId(dashboardId);
     if (backendId == null) return false;
-    const current = await localDashboardRepository.getById(dashboardId);
+    // Берём access из стора (как в диалоге); getById — запасной путь.
+    // Не вызываем loadList: иначе layout/виджеты пересобираются и все отчёты перезапрашиваются.
+    const current =
+      get().items.find((item) => item.id === dashboardId) ??
+      (await localDashboardRepository.getById(dashboardId));
     if (!current) return false;
     set({ error: null });
     try {
       await syncDashboardAccesses(backendId, current.access, access);
-      await get().loadList();
+      set((state) => ({
+        items: state.items.map((item) =>
+          item.id === dashboardId
+            ? {
+                ...item,
+                access: access.map((entry) => ({ ...entry })),
+                updatedAt: new Date().toISOString(),
+              }
+            : item,
+        ),
+        error: null,
+      }));
       return true;
     } catch (error) {
       set({
@@ -851,7 +866,19 @@ export const dashboardStore = create<DashboardState>((set, get) => ({
     set({ error: null });
     try {
       await revokeDashboardAccess(backendId, [userId]);
-      await get().loadList();
+      // Точечно обновляем access — без loadList / перезапроса отчётов.
+      set((state) => ({
+        items: state.items.map((item) =>
+          item.id === dashboardId
+            ? {
+                ...item,
+                access: item.access.filter((entry) => entry.userId !== userId),
+                updatedAt: new Date().toISOString(),
+              }
+            : item,
+        ),
+        error: null,
+      }));
       return true;
     } catch (error) {
       set({ error: errorMessage(error, 'Failed to revoke access') });
