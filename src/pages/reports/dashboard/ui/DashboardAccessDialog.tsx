@@ -21,7 +21,6 @@ import {
 } from '@mui/material';
 
 import { UsersApi } from '@shared/api/baseQuerys';
-import { appStore } from '@shared/model/app_store/AppStore';
 import { Button, ButtonsType } from '@shared/ui/button';
 import type { IUser } from '@shared/types/BaseQueryTypes';
 
@@ -66,9 +65,6 @@ type Props = {
 
 export function DashboardAccessDialog({ open, dashboard, onClose }: Props) {
   const { t } = useTranslation();
-  // Как в compose отчётов: суперадмин = authId 1 (appStore / auth).
-  const authId = appStore((s) => s.authId);
-  const isSuperAdmin = Number(authId) === 1;
 
   const levelLabel = (level: DashboardAccessLevel): string => {
     if (level === 'view') return t('reports.dashboard.accessView', { defaultValue: 'Просмотр' });
@@ -154,16 +150,14 @@ export function DashboardAccessDialog({ open, dashboard, onClose }: Props) {
     setLoadingUsers(true);
     void (async () => {
       try {
-        // Обычный админ: только пользователи филиала дашборда (иначе PUT 409).
-        // Суперадмин (authId=1): без branch-фильтра — пользователи всех филиалов.
+        // Только пользователи филиала дашборда — иначе PUT 409 «Пользователи не найдены».
         const branchId = dashboardRef.current?.branchId;
         const res = await UsersApi.getList(
           {
             page: 0,
             limit: USER_PAGE_SIZE,
             searchQuery: searchQuery,
-            filterOptions:
-              !isSuperAdmin && branchId != null ? { branchId } : undefined,
+            filterOptions: branchId != null ? { branchId } : undefined,
             query: '&all.isActive.in=true&all.id.notIn=2',
           },
           false,
@@ -200,7 +194,7 @@ export function DashboardAccessDialog({ open, dashboard, onClose }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [open, searchQuery, dashboardId, isSuperAdmin]);
+  }, [open, searchQuery, dashboardId]);
 
   const occupiedIds = useMemo(() => {
     const set = new Set(rows.map((row) => row.userId));

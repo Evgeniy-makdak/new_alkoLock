@@ -9,6 +9,7 @@ import {
   viewResErrors,
 } from '@shared/api/baseQueryTypes';
 import type { AppAxiosResponse } from '@shared/api/baseQueryTypes';
+import { appStore } from '@shared/model/app_store/AppStore';
 
 import {
   finalizeReportQueryBodyForGroupBy,
@@ -24,6 +25,13 @@ import type {
   ReportDashboardAllotmentReport,
   SavedReportWriteBody,
 } from '../types';
+
+/** Текущий филиал → &all.branch.id.in=… для списка сохранённых отчётов дашборда. */
+function currentBranchFilterQuery(): string {
+  const branchId = Number(appStore.getState().selectedBranchState?.id);
+  if (!Number.isFinite(branchId)) return '';
+  return `&all.branch.id.in=${branchId}`;
+}
 
 function unwrap<T>(res: {
   data: T | null;
@@ -175,7 +183,7 @@ export async function fetchSavedReports(): Promise<ReportDashboardAllotmentRepor
   const res = await getQuery<
     ReportDashboardAllotmentReport[] | { content?: ReportDashboardAllotmentReport[] }
   >({
-    url: 'api/v1/reports?page=0&size=500&all.isActive.equals=true',
+    url: `api/v1/reports?page=0&size=500&all.isActive.equals=true${currentBranchFilterQuery()}`,
   });
   const data = unwrap(res);
   if (Array.isArray(data)) return data;

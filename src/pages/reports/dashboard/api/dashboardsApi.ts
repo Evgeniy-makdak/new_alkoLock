@@ -1,4 +1,5 @@
 import { deleteQuery, getQuery, postQuery, putQuery } from '@shared/api/baseQueryTypes';
+import { appStore } from '@shared/model/app_store/AppStore';
 
 import type {
   BackendDashboardCreateBody,
@@ -10,6 +11,13 @@ const BASE = 'api/v1/dashboards';
 
 /** Размер порции списка дашбордов (дефолт бэка — 20). */
 const DASHBOARDS_PAGE_SIZE = 200;
+
+/** Текущий филиал → &all.branch.id.in=… (как фильтр users по assignment.branch). */
+function currentBranchFilterQuery(): string {
+  const branchId = Number(appStore.getState().selectedBranchState?.id);
+  if (!Number.isFinite(branchId)) return '';
+  return `&all.branch.id.in=${branchId}`;
+}
 
 function unwrap<T>(res: {
   data: T | null;
@@ -46,7 +54,7 @@ export async function fetchDashboards(
       ? `&sort=name,${sortDirection}`
       : '&sort=id,ASC';
   const res = await getQuery<BackendDashboardDto[] | { content?: BackendDashboardDto[] }>({
-    url: `${BASE}?page=0&size=${DASHBOARDS_PAGE_SIZE}${sortQuery}`,
+    url: `${BASE}?page=0&size=${DASHBOARDS_PAGE_SIZE}${sortQuery}${currentBranchFilterQuery()}`,
   });
   return asDashboardList(unwrap(res));
 }

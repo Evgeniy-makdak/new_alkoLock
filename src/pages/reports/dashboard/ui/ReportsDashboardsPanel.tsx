@@ -17,6 +17,7 @@ import {
   useTheme,
 } from '@mui/material';
 
+import { appStore } from '@shared/model/app_store/AppStore';
 import { Button, ButtonsType } from '@shared/ui/button';
 
 import { dashboardStore } from '../model/dashboardStore';
@@ -42,6 +43,8 @@ export function ReportsDashboardsPanel() {
   const createDashboard = dashboardStore((s) => s.createDashboard);
   const deleteDashboard = dashboardStore((s) => s.deleteDashboard);
   const selectedDashboard = dashboardStore((s) => s.selectedDashboard);
+  // Смена филиала в шапке → перезапрос списка дашбордов текущего branch.
+  const selectedBranchId = appStore((s) => s.selectedBranchState?.id);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState('');
@@ -54,7 +57,7 @@ export function ReportsDashboardsPanel() {
 
   useEffect(() => {
     void loadList();
-  }, [loadList]);
+  }, [loadList, selectedBranchId]);
 
   const editing = useMemo(() => {
     if (!editorOpen) return null;
