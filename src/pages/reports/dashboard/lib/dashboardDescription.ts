@@ -1,13 +1,16 @@
 import type { DashboardLayoutPreset } from '../types';
 
 /**
- * На бэке `dashboard.definition` — объект:
- * `{ description: string, layout: { preset, rows, cols } }`.
- * Раньше definition была строкой «Описание»; JSON-строка/объект тоже поддерживаем при чтении.
+ * На бэке `dashboard.definition` — плоский объект:
+ * `{ preset: "FIXED"|"CUSTOM", rows, cols, description }`.
+ * Legacy: строка-описание; либо `{ description, layout: {…} }` — ещё читаем.
  */
 export const EMPTY_DASHBOARD_DESCRIPTION_PLACEHOLDER = '—';
 
-/** Дефолт сетки: фиксированная 2×2; custom (1…6) выбирает пользователь. */
+/** Значения preset в API бэка. */
+export type BackendDashboardLayoutPreset = 'FIXED' | 'CUSTOM';
+
+/** Дефолт сетки: фиксированная 2×2; CUSTOM (1…6) выбирает пользователь. */
 export const DEFAULT_DASHBOARD_LAYOUT_SIZE = {
   preset: 'fixed_2x2' as DashboardLayoutPreset,
   rows: 2,
@@ -20,10 +23,12 @@ export type DashboardDefinitionLayoutSize = {
   cols: number;
 };
 
-/** Тело definition дашборда (POST/PUT и ответ GET). */
+/** Тело definition дашборда для POST/PUT и ответа GET. */
 export type DashboardDefinitionPayload = {
+  preset: BackendDashboardLayoutPreset;
+  rows: number;
+  cols: number;
   description: string;
-  layout: DashboardDefinitionLayoutSize;
 };
 
 function clampGridSize(value: unknown, fallback: number): number {
@@ -36,14 +41,41 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value != null && typeof value === 'object' && !Array.isArray(value);
 }
 
-/** Нормализация layout из бэка; при битых данных — дефолт fixed 2×2. */
+/** UI preset → бэк FIXED|CUSTOM. */
+export function toBackendDashboardPreset(
+  preset: DashboardLayoutPreset | string | null | undefined,
+): BackendDashboardLayoutPreset {
+  const raw = String(preset ?? '')
+    .trim()
+    .toUpperCase();
+  if (raw === 'FIXED' || raw === 'FIXED_2X2') return 'FIXED';
+  if (raw === 'CUSTOM') return 'CUSTOM';
+  // frontend enum
+  if (String(preset ?? '').trim() === 'fixed_2x2') return 'FIXED';
+  return 'CUSTOM';
+}
+
+/** Бэк FIXED|CUSTOM (и legacy fixed_2x2/custom) → UI preset. */
+export function fromBackendDashboardPreset(
+  preset: unknown,
+): DashboardLayoutPreset {
+  const raw = String(preset ?? '')
+    .trim()
+    .toUpperCase();
+  if (raw === 'FIXED' || raw === 'FIXED_2X2') return 'fixed_2x2';
+  if (String(preset ?? '').trim() === 'fixed_2x2') return 'fixed_2x2';
+  return 'custom';
+}
+
+/** Нормализация размера сетки; FIXED → всегда 2×2; без preset → дефолт FIXED. */
 export function normalizeDashboardLayoutSize(
   raw: unknown,
 ): DashboardDefinitionLayoutSize {
   if (!isRecord(raw)) return { ...DEFAULT_DASHBOARD_LAYOUT_SIZE };
-  const presetRaw = String(raw.preset ?? '').trim();
-  const preset: DashboardLayoutPreset =
-    presetRaw === 'fixed_2x2' ? 'fixed_2x2' : 'custom';
+  if (raw.preset == null || String(raw.preset).trim() === '') {
+    return { ...DEFAULT_DASHBOARD_LAYOUT_SIZE };
+  }
+  const preset = fromBackendDashboardPreset(raw.preset);
   if (preset === 'fixed_2x2') {
     return { preset, rows: 2, cols: 2 };
   }
@@ -61,8 +93,7 @@ function decodeDescriptionText(text: string): string {
 }
 
 /**
- * Разбор definition с бэка: строка (legacy) | JSON-строка | объект.
- * layout отсутствует → дефолт fixed 2×2.
+ * Разбор definition с бэка: строка | JSON-строка | плоский объект | legacy { layout }.
  */
 export function parseDashboardDefinition(raw: unknown): {
   description: string;
@@ -93,33 +124,41 @@ export function parseDashboardDefinition(raw: unknown): {
       typeof descriptionRaw === 'string'
         ? decodeDescriptionText(descriptionRaw)
         : '';
+    // Актуальный контракт: preset/rows/cols на верхнем уровне definition.
+    // Legacy: вложенный layout.
+    const layoutSource = isRecord(raw.layout) ? raw.layout : raw;
     return {
       description,
-      layout: normalizeDashboardLayoutSize(raw.layout),
+      layout: normalizeDashboardLayoutSize(layoutSource),
     };
   }
 
   return { description: '', layout: { ...DEFAULT_DASHBOARD_LAYOUT_SIZE } };
 }
 
-/** description для UI из definition (строка/объект). */
+/** description для UI из definition. */
 export function decodeDashboardDescription(definition: unknown): string {
   return parseDashboardDefinition(definition).description;
 }
 
-/** Только текст description → непустая строка для бэка. */
+/** Текст description → непустая строка для бэка. */
 export function encodeDashboardDescription(description: string | null | undefined): string {
   const text = (description ?? '').trim();
   return text || EMPTY_DASHBOARD_DESCRIPTION_PLACEHOLDER;
 }
 
-/** Объект definition для POST/PUT dashboards. */
+/** Плоский definition для POST/PUT dashboards (preset FIXED|CUSTOM). */
 export function buildDashboardDefinitionPayload(
   description: string | null | undefined,
   layout?: DashboardDefinitionLayoutSize | null,
 ): DashboardDefinitionPayload {
+  const size = layout
+    ? normalizeDashboardLayoutSize(layout)
+    : { ...DEFAULT_DASHBOARD_LAYOUT_SIZE };
   return {
+    preset: toBackendDashboardPreset(size.preset),
+    rows: size.rows,
+    cols: size.cols,
     description: encodeDashboardDescription(description),
-    layout: layout ? normalizeDashboardLayoutSize(layout) : { ...DEFAULT_DASHBOARD_LAYOUT_SIZE },
   };
 }

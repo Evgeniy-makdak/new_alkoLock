@@ -753,7 +753,7 @@ export const dashboardStore = create<DashboardState>((set, get) => ({
       layout,
       updatedAt: new Date().toISOString(),
     };
-    // Оптимистично в стор; затем definition.layout на бэк — иначе после reload снова fixed 2×2.
+    // Оптимистично в стор; затем definition (preset/rows/cols) на бэк — иначе после reload снова FIXED 2×2.
     set((state) => ({
       layoutPreferences: { ...state.layoutPreferences, [id]: preference },
       items: state.items.map((item) => (item.id === id ? nextDashboard : item)),

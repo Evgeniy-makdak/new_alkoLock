@@ -144,7 +144,7 @@ function layoutFromDashboardAllotments(
 
 /**
  * Репозиторий поверх API бэка (без localStorage):
- * - dashboards: name, visibility, definition (= { description, layout });
+ * - dashboards: name, visibility, definition (= { preset, rows, cols, description });
  * - report-dashboard-allotments: привязанные отчёты → ячейки сетки;
  * - dashboard-accesses: права пользователей.
  */

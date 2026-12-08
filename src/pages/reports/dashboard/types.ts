@@ -124,20 +124,16 @@ export type ReportDashboardAllotmentListParams = {
   isActiveEquals?: boolean;
 };
 
-/** Размер сетки внутри dashboard.definition.layout. */
-export type BackendDashboardDefinitionLayout = {
-  preset: DashboardLayoutPreset | string;
-  rows: number;
-  cols: number;
-};
-
 /**
- * definition дашборда на бэке: объект { description, layout }
- * (раньше была строка-описание; строка/JSON-строка ещё читаются на фронте).
+ * definition дашборда на бэке (GET/POST/PUT):
+ * { preset: "FIXED"|"CUSTOM", rows, cols, description }.
+ * Legacy: строка или { description, layout }.
  */
 export type BackendDashboardDefinition = {
+  preset?: 'FIXED' | 'CUSTOM' | string | null;
+  rows?: number | null;
+  cols?: number | null;
   description?: string | null;
-  layout?: BackendDashboardDefinitionLayout | null;
 };
 
 /** DTO дашборда с GET/POST/PUT /api/v1/dashboards. */
@@ -145,7 +141,7 @@ export type BackendDashboardDto = {
   id: number;
   name?: string;
   description?: string;
-  /** Описание + layout сетки (объект; legacy — string). */
+  /** Сетка + описание (объект; legacy — string). */
   definition?: string | BackendDashboardDefinition | null;
   author?: ReportDashboardAllotmentAuthor | null;
   branch?: { id?: number; name?: string } | null;
@@ -157,7 +153,7 @@ export type BackendDashboardDto = {
 
 /**
  * POST /api/v1/dashboards
- * definition — объект { description, layout }.
+ * definition — { preset, rows, cols, description }.
  */
 export type BackendDashboardCreateBody = {
   name: string;
@@ -165,7 +161,7 @@ export type BackendDashboardCreateBody = {
   definition: BackendDashboardDefinition;
 };
 
-/** PUT /api/v1/dashboards/{id} — dataForUpdate. */
+/** PUT /api/v1/dashboards/{id} — dataForUpdate (definition как у POST). */
 export type BackendDashboardUpdateBody = {
   dataForUpdate: {
     name: string;

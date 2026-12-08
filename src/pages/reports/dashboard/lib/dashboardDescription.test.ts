@@ -7,11 +7,13 @@ import {
 } from './dashboardDescription';
 
 describe('parseDashboardDefinition', () => {
-  it('reads description + layout object from backend definition', () => {
+  it('reads flat FIXED/CUSTOM definition from backend', () => {
     expect(
       parseDashboardDefinition({
+        preset: 'CUSTOM',
+        rows: 6,
+        cols: 1,
         description: 'Новый отчет уже не новый',
-        layout: { preset: 'custom', rows: 6, cols: 1 },
       }),
     ).toEqual({
       description: 'Новый отчет уже не новый',
@@ -19,7 +21,21 @@ describe('parseDashboardDefinition', () => {
     });
   });
 
-  it('defaults layout to fixed 2×2 when missing', () => {
+  it('maps FIXED to fixed_2x2 with 2×2', () => {
+    expect(
+      parseDashboardDefinition({
+        preset: 'FIXED',
+        rows: 9,
+        cols: 9,
+        description: 'x',
+      }),
+    ).toEqual({
+      description: 'x',
+      layout: { preset: 'fixed_2x2', rows: 2, cols: 2 },
+    });
+  });
+
+  it('defaults layout to fixed 2×2 when preset missing', () => {
     expect(parseDashboardDefinition({ description: 'x' })).toEqual({
       description: 'x',
       layout: { ...DEFAULT_DASHBOARD_LAYOUT_SIZE },
@@ -33,28 +49,37 @@ describe('parseDashboardDefinition', () => {
     });
   });
 
-  it('parses JSON-string definition', () => {
+  it('still reads legacy nested layout object', () => {
     expect(
-      parseDashboardDefinition(
-        JSON.stringify({
-          description: 'A',
-          layout: { preset: 'fixed_2x2', rows: 9, cols: 9 },
-        }),
-      ),
+      parseDashboardDefinition({
+        description: 'A',
+        layout: { preset: 'custom', rows: 3, cols: 3 },
+      }),
     ).toEqual({
       description: 'A',
-      layout: { preset: 'fixed_2x2', rows: 2, cols: 2 },
+      layout: { preset: 'custom', rows: 3, cols: 3 },
     });
   });
 });
 
 describe('buildDashboardDefinitionPayload', () => {
-  it('builds object for PUT/POST with placeholder description', () => {
-    expect(
-      buildDashboardDefinitionPayload('', { preset: 'custom', rows: 6, cols: 1 }),
-    ).toEqual({
+  it('builds flat FIXED payload for create/update', () => {
+    expect(buildDashboardDefinitionPayload('', { preset: 'fixed_2x2', rows: 2, cols: 2 })).toEqual({
+      preset: 'FIXED',
+      rows: 2,
+      cols: 2,
       description: '—',
-      layout: { preset: 'custom', rows: 6, cols: 1 },
+    });
+  });
+
+  it('builds flat CUSTOM payload', () => {
+    expect(
+      buildDashboardDefinitionPayload('desc', { preset: 'custom', rows: 6, cols: 1 }),
+    ).toEqual({
+      preset: 'CUSTOM',
+      rows: 6,
+      cols: 1,
+      description: 'desc',
     });
   });
 });
