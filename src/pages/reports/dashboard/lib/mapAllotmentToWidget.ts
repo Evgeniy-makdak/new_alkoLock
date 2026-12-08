@@ -149,8 +149,8 @@ export function allotmentToWidgetBinding(
 
 /**
  * Сетка из привязанных отчётов.
- * Без layout с бэка — дефолт 4×2; с layout — pack в сохранённый размер.
- * Если сохранённая сетка меньше числа отчётов — 4×2 или наращивание строк (cols=2).
+ * Без layout с бэка — дефолт fixed 2×2; с layout — pack в сохранённый размер.
+ * Если сетка меньше числа отчётов — custom с cols=2 и наращиванием строк.
  */
 export function buildLayoutFromWidgets(
   widgets: DashboardWidgetBinding[],
@@ -160,17 +160,9 @@ export function buildLayoutFromWidgets(
     ? normalizeDashboardLayoutSize(layoutSize)
     : { ...DEFAULT_DASHBOARD_LAYOUT_SIZE };
   if (widgets.length > size.rows * size.cols) {
-    const fallback = { ...DEFAULT_DASHBOARD_LAYOUT_SIZE };
-    if (widgets.length <= fallback.rows * fallback.cols) {
-      return packWidgetsIntoLayout(
-        widgets,
-        fallback.rows,
-        fallback.cols,
-        fallback.preset,
-      );
-    }
-    const cols = fallback.cols;
-    const rows = Math.min(6, Math.max(fallback.rows, Math.ceil(widgets.length / cols)));
+    // 2×2 не вмещает — уходим в custom (2 колонки, строки по числу отчётов).
+    const cols = 2;
+    const rows = Math.min(6, Math.max(2, Math.ceil(widgets.length / cols)));
     return packWidgetsIntoLayout(widgets, rows, cols, 'custom');
   }
   return packWidgetsIntoLayout(widgets, size.rows, size.cols, size.preset);

@@ -7,10 +7,10 @@ import type { DashboardLayoutPreset } from '../types';
  */
 export const EMPTY_DASHBOARD_DESCRIPTION_PLACEHOLDER = '—';
 
-/** Дефолт сетки на фронте/бэке, если layout ещё не задан: 4×2. */
+/** Дефолт сетки: фиксированная 2×2; custom (1…6) выбирает пользователь. */
 export const DEFAULT_DASHBOARD_LAYOUT_SIZE = {
-  preset: 'custom' as DashboardLayoutPreset,
-  rows: 4,
+  preset: 'fixed_2x2' as DashboardLayoutPreset,
+  rows: 2,
   cols: 2,
 };
 
@@ -36,7 +36,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value != null && typeof value === 'object' && !Array.isArray(value);
 }
 
-/** Нормализация layout из бэка; при битых данных — дефолт 4×2. */
+/** Нормализация layout из бэка; при битых данных — дефолт fixed 2×2. */
 export function normalizeDashboardLayoutSize(
   raw: unknown,
 ): DashboardDefinitionLayoutSize {
@@ -62,7 +62,7 @@ function decodeDescriptionText(text: string): string {
 
 /**
  * Разбор definition с бэка: строка (legacy) | JSON-строка | объект.
- * layout отсутствует → дефолт 4×2.
+ * layout отсутствует → дефолт fixed 2×2.
  */
 export function parseDashboardDefinition(raw: unknown): {
   description: string;

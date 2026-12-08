@@ -19,7 +19,7 @@ describe('parseDashboardDefinition', () => {
     });
   });
 
-  it('defaults layout to 4×2 when missing', () => {
+  it('defaults layout to fixed 2×2 when missing', () => {
     expect(parseDashboardDefinition({ description: 'x' })).toEqual({
       description: 'x',
       layout: { ...DEFAULT_DASHBOARD_LAYOUT_SIZE },
