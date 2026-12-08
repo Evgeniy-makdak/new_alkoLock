@@ -69,7 +69,7 @@ export async function fetchDashboardById(id: number): Promise<BackendDashboardDt
 
 /**
  * POST /api/v1/dashboards
- * { name, visibility, definition: "<описание, не пустое>" }
+ * { name, visibility, definition: { description, layout } }
  */
 export async function createDashboard(
   body: BackendDashboardCreateBody,
@@ -88,7 +88,7 @@ export async function createDashboard(
 
 /**
  * PUT /api/v1/dashboards/{id}
- * { dataForUpdate: { name, visibility, definition: "<описание, не пустое>" } }
+ * { dataForUpdate: { name, visibility, definition: { description, layout } } }
  */
 export async function updateDashboard(
   id: number,

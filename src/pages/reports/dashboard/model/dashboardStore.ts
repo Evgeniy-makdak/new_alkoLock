@@ -26,6 +26,7 @@ import {
   saveReportForEntity,
   updateSavedReport,
 } from '../api/savedReportsApi';
+import { DEFAULT_DASHBOARD_LAYOUT_SIZE } from '../lib/dashboardDescription';
 import { canFitDashboardWidgets, packWidgetsIntoLayout } from '../lib/dashboardLayout';
 import {
   buildAllotmentDefinitionFromWidget,
@@ -687,7 +688,7 @@ export const dashboardStore = create<DashboardState>((set, get) => ({
       ownerLabel: user.label,
       createdAt: now,
       updatedAt: now,
-      layout: buildLayoutFromWidgets([]),
+      layout: buildLayoutFromWidgets([], DEFAULT_DASHBOARD_LAYOUT_SIZE),
       access: [],
       visibility: 'private',
     };
@@ -696,7 +697,7 @@ export const dashboardStore = create<DashboardState>((set, get) => ({
       set((state) => ({
         layoutPreferences: {
           ...state.layoutPreferences,
-          [saved.id]: { preset: 'fixed_2x2', rows: 2, cols: 2 },
+          [saved.id]: { ...DEFAULT_DASHBOARD_LAYOUT_SIZE },
         },
       }));
       await get().loadList();
@@ -734,7 +735,8 @@ export const dashboardStore = create<DashboardState>((set, get) => ({
 
   updateDashboardLayout: async (id, layout) => {
     const current = get().items.find((item) => item.id === id);
-    if (current && !canFitDashboardWidgets(current.layout, layout.rows, layout.cols)) {
+    if (!current) return;
+    if (!canFitDashboardWidgets(current.layout, layout.rows, layout.cols)) {
       set({
         error:
           'Нельзя уменьшить сетку: число отчётов больше, чем ячеек в новой раскладке',
@@ -746,19 +748,25 @@ export const dashboardStore = create<DashboardState>((set, get) => ({
       rows: layout.rows,
       cols: layout.cols,
     };
+    const nextDashboard: ReportDashboard = {
+      ...current,
+      layout,
+      updatedAt: new Date().toISOString(),
+    };
+    // Оптимистично в стор; затем definition.layout на бэк — иначе после reload снова 4×2.
     set((state) => ({
       layoutPreferences: { ...state.layoutPreferences, [id]: preference },
-      items: state.items.map((item) =>
-        item.id === id
-          ? {
-              ...item,
-              layout,
-              updatedAt: new Date().toISOString(),
-            }
-          : item,
-      ),
+      items: state.items.map((item) => (item.id === id ? nextDashboard : item)),
       error: null,
     }));
+    try {
+      await localDashboardRepository.save(nextDashboard);
+    } catch (error) {
+      enqueueSnackbar(errorMessage(error, 'Failed to update dashboard layout'), {
+        variant: 'error',
+      });
+      await get().loadList();
+    }
   },
 
   removeCellWidget: async (dashboardId, cellId) => {

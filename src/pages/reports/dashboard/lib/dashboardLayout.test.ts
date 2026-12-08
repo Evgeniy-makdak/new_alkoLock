@@ -12,7 +12,7 @@ function widget(title: string): DashboardWidgetBinding {
   };
 }
 
-/** 4×2 с 6 виджетами — как дефолт buildLayoutFromWidgets для 6 отчётов. */
+/** 4×2 с 6 виджетами — дефолтная сетка дашборда. */
 function layout4x2WithSix(): DashboardLayout {
   const titles = ['a', 'b', 'c', 'd', 'e', 'f'];
   const cells = [];

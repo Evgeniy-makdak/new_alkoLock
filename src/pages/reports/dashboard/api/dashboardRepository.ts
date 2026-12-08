@@ -5,7 +5,10 @@ import {
   mapBackendDashboardToReportDashboard,
   parseBackendDashboardId,
 } from '../lib/mapAllotmentToWidget';
-import { encodeDashboardDescription } from '../lib/dashboardDescription';
+import {
+  buildDashboardDefinitionPayload,
+  parseDashboardDefinition,
+} from '../lib/dashboardDescription';
 import type {
   BackendDashboardDto,
   DashboardAccessEntry,
@@ -58,9 +61,10 @@ async function hydrateDashboard(dto: BackendDashboardDto): Promise<ReportDashboa
     if (widget) widgets.push(widget);
   }
 
+  const { layout: layoutSize } = parseDashboardDefinition(dto.definition);
   return {
     ...mapped,
-    layout: buildLayoutFromWidgets(widgets),
+    layout: buildLayoutFromWidgets(widgets, layoutSize),
     // владелец отображается отдельно, в «дополнительных» пользователях его быть не должно
     access: access.filter((entry) => entry.userId !== mapped.ownerUserId),
   };
@@ -127,18 +131,20 @@ async function fetchAllotmentsGroupedByDashboardId(
 
 function layoutFromDashboardAllotments(
   allotments: ReportDashboardAllotment[] | undefined,
+  definition: BackendDashboardDto['definition'],
 ): DashboardLayout {
   const widgets: DashboardWidgetBinding[] = [];
   for (const allotment of [...(allotments ?? [])].sort((a, b) => a.id - b.id)) {
     const widget = allotmentToWidgetBinding(allotment);
     if (widget) widgets.push(widget);
   }
-  return buildLayoutFromWidgets(widgets);
+  const { layout: layoutSize } = parseDashboardDefinition(definition);
+  return buildLayoutFromWidgets(widgets, layoutSize);
 }
 
 /**
  * Репозиторий поверх API бэка (без localStorage):
- * - dashboards: name, visibility, definition (= «Описание дашборда»);
+ * - dashboards: name, visibility, definition (= { description, layout });
  * - report-dashboard-allotments: привязанные отчёты → ячейки сетки;
  * - dashboard-accesses: права пользователей.
  */
@@ -157,7 +163,10 @@ export const localDashboardRepository: DashboardRepository = {
       if (dto.id == null || !Number.isFinite(dto.id)) return mapped;
       return {
         ...mapped,
-        layout: layoutFromDashboardAllotments(allotmentsByDashboardId.get(dto.id)),
+        layout: layoutFromDashboardAllotments(
+          allotmentsByDashboardId.get(dto.id),
+          dto.definition,
+        ),
       };
     });
   },
@@ -177,7 +186,11 @@ export const localDashboardRepository: DashboardRepository = {
     const visibility = dashboard.visibility || 'private';
     const name = dashboard.name.trim();
     const description = dashboard.description.trim();
-    const definition = encodeDashboardDescription(description);
+    const definition = buildDashboardDefinitionPayload(description, {
+      preset: dashboard.layout.preset,
+      rows: dashboard.layout.rows,
+      cols: dashboard.layout.cols,
+    });
 
     if (backendId != null) {
       const dto = await updateDashboardRequest(backendId, {
@@ -196,6 +209,7 @@ export const localDashboardRepository: DashboardRepository = {
         name: name || mapped.name,
         description,
         visibility,
+        layout: dashboard.layout,
       };
     }
 
@@ -217,6 +231,7 @@ export const localDashboardRepository: DashboardRepository = {
       name: name || mapped.name,
       description,
       visibility,
+      layout: dashboard.layout,
     };
   },
 

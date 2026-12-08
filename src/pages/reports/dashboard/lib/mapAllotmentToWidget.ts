@@ -6,7 +6,6 @@ import {
 import type {
   BackendDashboardDto,
   DashboardAccessEntry,
-  DashboardCell,
   DashboardLayout,
   DashboardWidgetBinding,
   ReportDashboard,
@@ -14,7 +13,13 @@ import type {
   ReportDashboardAllotmentDefinition,
   ReportDashboardAllotmentPageableDto,
 } from '../types';
-import { decodeDashboardDescription } from './dashboardDescription';
+import {
+  DEFAULT_DASHBOARD_LAYOUT_SIZE,
+  normalizeDashboardLayoutSize,
+  parseDashboardDefinition,
+  type DashboardDefinitionLayoutSize,
+} from './dashboardDescription';
+import { packWidgetsIntoLayout } from './dashboardLayout';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value != null && typeof value === 'object' && !Array.isArray(value);
@@ -142,34 +147,33 @@ export function allotmentToWidgetBinding(
   };
 }
 
-const LAYOUT_COLS = 2;
-const LAYOUT_MIN_ROWS = 2;
-const LAYOUT_MAX_ROWS = 6;
-
 /**
- * Раскладка не хранится на бэке: сетка из 2 столбцов строится по привязанным отчётам
- * (порядок — как отдаёт бэк) и всегда содержит хотя бы одну свободную ячейку.
+ * Сетка из привязанных отчётов.
+ * Без layout с бэка — дефолт 4×2; с layout — pack в сохранённый размер.
+ * Если сохранённая сетка меньше числа отчётов — 4×2 или наращивание строк (cols=2).
  */
-export function buildLayoutFromWidgets(widgets: DashboardWidgetBinding[]): DashboardLayout {
-  const rows = Math.min(
-    LAYOUT_MAX_ROWS,
-    Math.max(LAYOUT_MIN_ROWS, Math.ceil((widgets.length + 1) / LAYOUT_COLS)),
-  );
-  const cells: DashboardCell[] = [];
-  for (let index = 0; index < rows * LAYOUT_COLS; index += 1) {
-    cells.push({
-      id: `cell-${index}`,
-      row: Math.floor(index / LAYOUT_COLS),
-      col: index % LAYOUT_COLS,
-      widget: widgets[index] ?? null,
-    });
+export function buildLayoutFromWidgets(
+  widgets: DashboardWidgetBinding[],
+  layoutSize?: DashboardDefinitionLayoutSize | null,
+): DashboardLayout {
+  const size = layoutSize
+    ? normalizeDashboardLayoutSize(layoutSize)
+    : { ...DEFAULT_DASHBOARD_LAYOUT_SIZE };
+  if (widgets.length > size.rows * size.cols) {
+    const fallback = { ...DEFAULT_DASHBOARD_LAYOUT_SIZE };
+    if (widgets.length <= fallback.rows * fallback.cols) {
+      return packWidgetsIntoLayout(
+        widgets,
+        fallback.rows,
+        fallback.cols,
+        fallback.preset,
+      );
+    }
+    const cols = fallback.cols;
+    const rows = Math.min(6, Math.max(fallback.rows, Math.ceil(widgets.length / cols)));
+    return packWidgetsIntoLayout(widgets, rows, cols, 'custom');
   }
-  return {
-    preset: rows === LAYOUT_MIN_ROWS ? 'fixed_2x2' : 'custom',
-    rows,
-    cols: LAYOUT_COLS,
-    cells,
-  };
+  return packWidgetsIntoLayout(widgets, size.rows, size.cols, size.preset);
 }
 
 /**
@@ -189,16 +193,17 @@ export function mapBackendDashboardToReportDashboard(
     author?.login ||
     (ownerUserId ? `ID ${ownerUserId}` : '');
 
+  const parsedDefinition = parseDashboardDefinition(dto.definition);
   return {
     id: String(dto.id),
     name: dto.name?.trim() || `Дашборд ${dto.id}`,
-    description: decodeDashboardDescription(dto.definition),
+    description: parsedDefinition.description,
     ownerUserId,
     ownerLabel,
     branchId: dto.branch?.id,
     createdAt: dto.createdAt || now,
     updatedAt: dto.lastModifiedAt || dto.createdAt || now,
-    layout: extras?.layout ?? buildLayoutFromWidgets([]),
+    layout: extras?.layout ?? buildLayoutFromWidgets([], parsedDefinition.layout),
     access: extras?.access ?? [],
     visibility: dto.visibility || 'private',
   };

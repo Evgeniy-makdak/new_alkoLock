@@ -124,13 +124,29 @@ export type ReportDashboardAllotmentListParams = {
   isActiveEquals?: boolean;
 };
 
+/** Размер сетки внутри dashboard.definition.layout. */
+export type BackendDashboardDefinitionLayout = {
+  preset: DashboardLayoutPreset | string;
+  rows: number;
+  cols: number;
+};
+
+/**
+ * definition дашборда на бэке: объект { description, layout }
+ * (раньше была строка-описание; строка/JSON-строка ещё читаются на фронте).
+ */
+export type BackendDashboardDefinition = {
+  description?: string | null;
+  layout?: BackendDashboardDefinitionLayout | null;
+};
+
 /** DTO дашборда с GET/POST/PUT /api/v1/dashboards. */
 export type BackendDashboardDto = {
   id: number;
   name?: string;
   description?: string;
-  /** На бэке — строка «Описание дашборда» (обязательная, не пустая). */
-  definition?: string | null;
+  /** Описание + layout сетки (объект; legacy — string). */
+  definition?: string | BackendDashboardDefinition | null;
   author?: ReportDashboardAllotmentAuthor | null;
   branch?: { id?: number; name?: string } | null;
   visibility?: string;
@@ -141,12 +157,12 @@ export type BackendDashboardDto = {
 
 /**
  * POST /api/v1/dashboards
- * definition на бэке — String «Описание дашборда» (@NotBlank).
+ * definition — объект { description, layout }.
  */
 export type BackendDashboardCreateBody = {
   name: string;
   visibility: string;
-  definition: string;
+  definition: BackendDashboardDefinition;
 };
 
 /** PUT /api/v1/dashboards/{id} — dataForUpdate. */
@@ -154,7 +170,7 @@ export type BackendDashboardUpdateBody = {
   dataForUpdate: {
     name: string;
     visibility: string;
-    definition: string;
+    definition: BackendDashboardDefinition;
   };
 };
 
