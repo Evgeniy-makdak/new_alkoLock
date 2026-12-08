@@ -22,8 +22,8 @@ export type ReportComposeGroupRow = {
    */
   autoAggregateRemainingFields: boolean;
   /**
-   * selectedFields.dateTimeFormat — формат DATETIME при группировке
-   * (code из availableDateTimeFormatters).
+   * selectedFields.dateTimeFormat — формат даты/времени при группировке
+   * (code из availableDateTimeFormatters или availableDateFormatters).
    */
   dateTimeFormat: string;
 };

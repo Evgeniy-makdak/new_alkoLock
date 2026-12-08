@@ -56,6 +56,12 @@ export type ReportFieldDefinition = {
    */
   availableDateTimeFormatters?: ReportFieldOperation[] | null;
   /**
+   * Форматы DATE (без времени) для select/groupBy (day|month|year).
+   * Для полей вроде birthDate / licenseIssueDate / licenseExpirationDate.
+   * Payload по-прежнему через dateTimeFormat (как у DATETIME).
+   */
+  availableDateFormatters?: ReportFieldOperation[] | null;
+  /**
    * true — значение фильтра только из справочника/дефолтного списка (без произвольной подстроки);
    * false — допускается любой ввод.
    * Источник истины с бэка (GET …/metadata); операторы бэк уже режет в availableOperations.
@@ -107,8 +113,8 @@ export type ReportSelectedFieldPayload = {
   alias?: string;
   aggregation?: string;
   /**
-   * Формат DATETIME в select (из availableDateTimeFormatters.code):
-   * minute | hour | day | month | year.
+   * Формат даты/времени в select (code из availableDateTimeFormatters
+   * или availableDateFormatters): minute | hour | day | month | year.
    */
   dateTimeFormat?: string;
   /** Часовой пояс (опционально, контракт бэка). */
@@ -159,7 +165,8 @@ export type ReportQueryRowPayload = {
 
 /**
  * Элемент groupBy в POST …/query (ReportDto$GroupBy).
- * alias — как в selectedFields (переименование / клон); dateTimeFormat/timeZone — DATETIME.
+ * alias — как в selectedFields (переименование / клон);
+ * dateTimeFormat/timeZone — DATETIME и DATE (из formatters metadata).
  */
 export type ReportGroupByField = {
   fieldName: string;

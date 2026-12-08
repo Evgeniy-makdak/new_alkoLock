@@ -1033,16 +1033,27 @@ function readGlobalAggregationFromOutputRows(outputRows: ReportOutputRow[]): str
   return fnPick?.value != null && fnPick.value !== '' ? String(fnPick.value) : null;
 }
 
-/** Опции контрола формата DATETIME в «Группировке» (из metadata.availableDateTimeFormatters). */
+/**
+ * Опции контрола формата в «Группировке»:
+ * - DATETIME → availableDateTimeFormatters (minute|hour|day|month|year);
+ * - DATE → availableDateFormatters (day|month|year), если datetime-списка нет.
+ * Приоритет у availableDateTimeFormatters, чтобы не смешивать типы на одном поле.
+ */
 export function getReportDateTimeFormatterOptions(
   fieldDef: ReportFieldDefinition | null | undefined,
 ): ReportFieldOperation[] {
-  const list = fieldDef?.availableDateTimeFormatters;
-  if (!Array.isArray(list) || !list.length) return [];
-  return list.filter((op) => String(op?.code ?? '').trim());
+  const dateTimeList = fieldDef?.availableDateTimeFormatters;
+  if (Array.isArray(dateTimeList) && dateTimeList.length) {
+    return dateTimeList.filter((op) => String(op?.code ?? '').trim());
+  }
+  const dateList = fieldDef?.availableDateFormatters;
+  if (Array.isArray(dateList) && dateList.length) {
+    return dateList.filter((op) => String(op?.code ?? '').trim());
+  }
+  return [];
 }
 
-/** Дефолт формата DATETIME: `day`, иначе первый из metadata. */
+/** Дефолт формата: `day`, иначе первый из metadata. */
 export function resolveDefaultDateTimeFormatCode(
   formatters: ReportFieldOperation[],
 ): string {
@@ -1073,8 +1084,8 @@ export function reportComposeUiKeysMatchDateTimeField(
 }
 
 /**
- * Если у поля есть availableDateTimeFormatters, а в строке формат пуст —
- * подставляем day (или первый code, если day нет в metadata).
+ * Если у поля есть availableDateTimeFormatters / availableDateFormatters,
+ * а в строке формат пуст — подставляем day (или первый code из metadata).
  */
 export function ensureComposeGroupRowDateTimeFormats(
   rows: ReportComposeGroupRow[],

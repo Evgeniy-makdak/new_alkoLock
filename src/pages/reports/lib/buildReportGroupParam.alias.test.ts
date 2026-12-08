@@ -10,9 +10,10 @@ jest.mock('./eventsForFrontReportOptions', () => ({
 
 import {
   finalizeReportQueryBodyForGroupBy,
+  getReportDateTimeFormatterOptions,
   syncGroupByAliasesFromSelectedFields,
 } from './buildReportGroupParam';
-import type { ReportQueryRequest } from '../types/reportApiTypes';
+import type { ReportFieldDefinition, ReportQueryRequest } from '../types/reportApiTypes';
 
 describe('syncGroupByAliasesFromSelectedFields', () => {
   it('does not steal COUNT-clone alias for groupBy of the bare original', () => {
@@ -71,5 +72,56 @@ describe('finalizeReportQueryBodyForGroupBy with original+COUNT clone', () => {
     expect(bare).toBeTruthy();
     expect(String(bare?.aggregation ?? '').trim()).toBe('');
     expect(counted?.aggregation).toBe('count');
+  });
+});
+
+describe('getReportDateTimeFormatterOptions', () => {
+  const baseField = {
+    label: 'x',
+    alias: null,
+    type: 'DATE',
+    filterable: true,
+    sortable: true,
+    groupable: true,
+    aggregation: null,
+    availableOperations: [],
+    availableFunctions: [],
+  } satisfies Omit<ReportFieldDefinition, 'fieldName'>;
+
+  it('reads availableDateFormatters for DATE fields', () => {
+    const options = getReportDateTimeFormatterOptions({
+      ...baseField,
+      fieldName: 'birthDate',
+      availableDateFormatters: [
+        { code: 'day', label: 'Дни' },
+        { code: 'month', label: 'Месяцы' },
+        { code: 'year', label: 'Годы' },
+      ],
+    });
+    expect(options.map((op) => op.code)).toEqual(['day', 'month', 'year']);
+  });
+
+  it('prefers availableDateTimeFormatters over availableDateFormatters', () => {
+    const options = getReportDateTimeFormatterOptions({
+      ...baseField,
+      fieldName: 'timestamp',
+      type: 'DATETIME',
+      availableDateTimeFormatters: [
+        { code: 'minute', label: 'Минуты' },
+        { code: 'day', label: 'Дни' },
+      ],
+      availableDateFormatters: [{ code: 'year', label: 'Годы' }],
+    });
+    expect(options.map((op) => op.code)).toEqual(['minute', 'day']);
+  });
+
+  it('returns empty when neither formatter list is present', () => {
+    expect(
+      getReportDateTimeFormatterOptions({
+        ...baseField,
+        fieldName: 'surname',
+        type: 'TEXT',
+      }),
+    ).toEqual([]);
   });
 });
