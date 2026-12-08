@@ -76,7 +76,7 @@ describe('finalizeReportQueryBodyForGroupBy with original+COUNT clone', () => {
 });
 
 describe('getReportDateTimeFormatterOptions', () => {
-  const baseField = {
+  const baseField: Omit<ReportFieldDefinition, 'fieldName'> = {
     label: 'x',
     alias: null,
     type: 'DATE',
@@ -86,7 +86,7 @@ describe('getReportDateTimeFormatterOptions', () => {
     aggregation: null,
     availableOperations: [],
     availableFunctions: [],
-  } satisfies Omit<ReportFieldDefinition, 'fieldName'>;
+  };
 
   it('reads availableDateFormatters for DATE fields', () => {
     const options = getReportDateTimeFormatterOptions({
