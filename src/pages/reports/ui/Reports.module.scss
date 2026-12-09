@@ -317,10 +317,11 @@
 }
 
 .reportFilterDateField {
-  flex: 0 0 182px;
-  width: 182px;
-  min-width: 182px;
-  max-width: 182px;
+  flex: 0 0 182px !important;
+  flex-shrink: 0 !important;
+  width: 182px !important;
+  min-width: 182px !important;
+  max-width: 182px !important;
   position: relative;
   z-index: 0;
   /* visible — иначе shrink-лейбл на бордере обрезается сверху */

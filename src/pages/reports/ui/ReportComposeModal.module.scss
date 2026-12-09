@@ -480,6 +480,16 @@
 
   /* CSS Modules: классы из Reports.module — только [class*='…'], не .reportFilterDateField.
      overflow:visible у FormControl — shrink-лейбл на бордере не обрезается. */
+  /* Обёртка даты — как у времени: не отдавать ширину flex-shrink'у ряда. */
+  :global([class*='reportFilterDateField']) {
+    flex: 0 0 182px !important;
+    flex-shrink: 0 !important;
+    width: 182px !important;
+    min-width: 182px !important;
+    max-width: 182px !important;
+    overflow: visible !important;
+  }
+
   :global([class*='reportFilterDateField'] .MuiFormControl-root),
   :global([class*='reportFilterDateField'] .MuiPickersTextField-root),
   :global([class*='reportFilterDateField'] .MuiTextField-root) {
@@ -548,7 +558,14 @@
     padding-right: 10px !important;
   }
 
-  :global([class*='reportFilterDateField'] .MuiInputLabel-root),
+  /* Дата: прежний max-width (не none) — иначе ломается notch Pickers. */
+  :global([class*='reportFilterDateField'] .MuiInputLabel-root) {
+    overflow: visible !important;
+    max-width: calc(100% - 28px);
+    white-space: nowrap;
+  }
+
+  /* Время: none — лейбл «Время» + стрелки не режутся. */
   :global([class*='reportFilterTimeField'] .MuiInputLabel-root) {
     overflow: visible !important;
     max-width: none !important;
@@ -604,9 +621,12 @@
     max-width: 100% !important;
   }
 
-  > *:not(.modalFilterOutputField):not(.reportFilterRowActions):not(.reportFilterDateTimeRoot):not(
-      .reportFilterDateTimeRootRange
-    ):not([class*='reportFilterNestedEntity']):not(.optionalFilterControl) {
+  /* attribute-селектор: CSS Modules хеширует reportFilterDateTimeRoot из Reports.module */
+  > *:not(.modalFilterOutputField):not(.reportFilterRowActions):not(
+      [class*='reportFilterDateTimeRoot']
+    ):not([class*='reportFilterDateTimeRootRange']):not([class*='reportFilterNestedEntity']):not(
+      .optionalFilterControl
+    ) {
     @extend %modalFilterFieldWidth;
   }
 
@@ -702,7 +722,7 @@
       min-width: 8ch !important;
     }
 
-    > *:not(.reportFilterDateTimeRoot):not(.reportFilterDateTimeRootRange) {
+    > *:not([class*='reportFilterDateTimeRoot']):not([class*='reportFilterDateTimeRootRange']) {
       @extend %modalFilterFieldWidth;
     }
   }
@@ -714,8 +734,8 @@
     background: transparent;
   }
 
-  :global(.reportFilterDateTimeRoot),
-  :global(.reportFilterDateTimeRootRange) {
+  :global([class*='reportFilterDateTimeRoot']),
+  :global([class*='reportFilterDateTimeRootRange']) {
     flex: 0 0 auto !important;
     flex-shrink: 0 !important;
     min-width: max-content !important;
@@ -726,11 +746,11 @@
     overflow: visible !important;
   }
 
-  :global(.reportFilterDateTimeRootRange) {
+  :global([class*='reportFilterDateTimeRootRange']) {
     flex-wrap: wrap !important;
   }
 
-  :global(.reportFilterDateTimePairFields) {
+  :global([class*='reportFilterDateTimePairFields']) {
     flex: 0 0 auto !important;
     flex-shrink: 0 !important;
     width: max-content !important;
@@ -738,9 +758,9 @@
     overflow: visible !important;
   }
 
-  :global(.reportFilterDateTimeRoot),
-  :global(.reportFilterDateTimeRootRange),
-  :global(.reportFilterDateTimePairFields) {
+  :global([class*='reportFilterDateTimeRoot']),
+  :global([class*='reportFilterDateTimeRootRange']),
+  :global([class*='reportFilterDateTimePairFields']) {
     align-items: flex-end;
   }
 

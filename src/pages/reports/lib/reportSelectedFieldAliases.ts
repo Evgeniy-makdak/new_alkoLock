@@ -61,6 +61,8 @@ export function extractReportFieldNameLeaf(fieldName: string): string {
  * Alias клона в POST: только верхний уровень fieldName + «_N»
  * (первый дубль «user.fullName» → «fullName_1»).
  * N = порядковый номер дублирования (uiDupIndex − 1).
+ *
+ * Для уникальности между разными путями с одним листом см. claimUniqueCloneReportFieldAlias.
  */
 export function buildCloneReportFieldAlias(
   fieldName: string,
@@ -69,6 +71,52 @@ export function buildCloneReportFieldAlias(
   const leaf = extractReportFieldNameLeaf(fieldName);
   if (!leaf || cloneSequence < 1) return undefined;
   return `${leaf}_${cloneSequence}`;
+}
+
+/**
+ * Уникальный alias клона для POST selectedFields.
+ * База — лист_N («fullName_1»). Если он уже занят другим полем
+ * (клон initiator.fullName и клон handler.fullName), квалифицируем путём:
+ * «handler_fullName_1». Не меняет поведение, пока коллизии нет.
+ */
+export function claimUniqueCloneReportFieldAlias(
+  fieldName: string,
+  cloneSequence: number,
+  usedAliases: Set<string>,
+): string | undefined {
+  const primary = buildCloneReportFieldAlias(fieldName, cloneSequence);
+  if (!primary) return undefined;
+
+  const tryClaim = (candidate: string): string | undefined => {
+    const trimmed = candidate.trim();
+    if (!trimmed || usedAliases.has(trimmed)) return undefined;
+    if (!isValidReportFieldAliasForApi(trimmed)) return undefined;
+    usedAliases.add(trimmed);
+    return trimmed;
+  };
+
+  const claimedPrimary = tryClaim(primary);
+  if (claimedPrimary) return claimedPrimary;
+
+  const pathBase = fieldName
+    .trim()
+    .replace(/\.+/g, '_')
+    .replace(/[^\p{L}\p{N}_]+/gu, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  if (!pathBase) {
+    return tryClaim(`${primary}_x`);
+  }
+
+  let n = cloneSequence;
+  for (let i = 0; i < 1000; i += 1) {
+    const claimed = tryClaim(`${pathBase}_${n}`);
+    if (claimed) return claimed;
+    n += 1;
+  }
+
+  const fallback = `${pathBase}_${cloneSequence}_${usedAliases.size + 1}`;
+  return tryClaim(fallback) ?? fallback;
 }
 
 /**

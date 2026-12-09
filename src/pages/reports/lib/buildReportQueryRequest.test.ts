@@ -85,6 +85,43 @@ describe('buildReportQueryRequest', () => {
     ]);
   });
 
+  it('qualifies clone alias with field path when leaf_N collides across entities', () => {
+    const metadata: ReportEntityMetadata = {
+      entityName: 'AutoServiceHistory',
+      label: 'Отчет по истории автосервиса',
+      fields: [
+        field('initiator.fullName', 'Пользователь'),
+        field('handler.fullName', 'Пользователь'),
+      ],
+    };
+
+    const request = buildReportQueryRequest({
+      metadata,
+      outputRows: [],
+      fallbackReportTableFields: [
+        { value: 'initiator.fullName', label: 'Инициатор -> Пользователь' },
+        { value: 'initiator.fullName#2', label: 'Инициатор -> Пользователь_1' },
+        { value: 'handler.fullName', label: 'Обработчик -> Пользователь' },
+        { value: 'handler.fullName#2', label: 'Обработчик -> Пользователь_1' },
+      ],
+    });
+
+    expect(request.selectedFields).toEqual([
+      { fieldName: 'initiator.fullName', label: 'Инициатор -> Пользователь' },
+      {
+        fieldName: 'initiator.fullName',
+        label: 'Инициатор -> Пользователь_1',
+        alias: 'fullName_1',
+      },
+      { fieldName: 'handler.fullName', label: 'Обработчик -> Пользователь' },
+      {
+        fieldName: 'handler.fullName',
+        label: 'Обработчик -> Пользователь_1',
+        alias: 'handler_fullName_1',
+      },
+    ]);
+  });
+
   it('does not send alias for a renamed base row (label only)', () => {
     const metadata: ReportEntityMetadata = {
       entityName: 'DeviceEvent',

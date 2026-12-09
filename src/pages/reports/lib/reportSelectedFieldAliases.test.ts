@@ -84,6 +84,19 @@ describe('buildCloneReportFieldAlias', () => {
   });
 });
 
+describe('claimUniqueCloneReportFieldAlias', () => {
+  it('keeps leaf_N when free and qualifies with path on collision', async () => {
+    const { claimUniqueCloneReportFieldAlias } = await import('./reportSelectedFieldAliases');
+    const used = new Set<string>();
+    expect(claimUniqueCloneReportFieldAlias('initiator.fullName', 1, used)).toBe('fullName_1');
+    expect(claimUniqueCloneReportFieldAlias('handler.fullName', 1, used)).toBe(
+      'handler_fullName_1',
+    );
+    expect(used.has('fullName_1')).toBe(true);
+    expect(used.has('handler_fullName_1')).toBe(true);
+  });
+});
+
 describe('cloned report column labels', () => {
   it('does not restore legacy ФИО labels as a synthetic table field', () => {
     const selectedFields = [
