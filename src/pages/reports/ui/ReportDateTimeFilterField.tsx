@@ -63,11 +63,12 @@ const dateFieldSlotProps = {
   field: { clearable: false },
 };
 
+/** Шире 84px: лейбл «Время» + стрелки шага не режутся в notch. */
 const timeFieldSx = {
-  width: 84,
-  minWidth: 84,
-  maxWidth: 84,
-  flex: '0 0 84px',
+  width: 128,
+  minWidth: 128,
+  maxWidth: 128,
+  flex: '0 0 128px',
 };
 
 type ReportDateTimeFilterFieldProps = {
@@ -95,26 +96,28 @@ function DateTimePair({ dateLabel, storedRaw, onCommit }: DateTimePairProps) {
   );
 
   const [datePart, setDatePart] = useState<Dayjs | null>(parsed?.date ?? null);
-  const [timePart, setTimePart] = useState(parsed?.time ?? '');
+  // По умолчанию 00:00 (пустой фильтр / только дата).
+  const [timePart, setTimePart] = useState(parsed?.time || '00:00');
 
   useEffect(() => {
     if (!storedKey) {
       setDatePart(null);
-      setTimePart('');
+      setTimePart('00:00');
       return;
     }
     if (parsed) {
       setDatePart(parsed.date);
-      setTimePart(parsed.time);
+      setTimePart(parsed.time || '00:00');
     }
   }, [storedKey, parsed]);
 
   const commit = (date: Dayjs | null, time: string) => {
-    if (!date || !isCompleteReportTime(time)) {
+    const effectiveTime = time.trim() ? time : '00:00';
+    if (!date || !isCompleteReportTime(effectiveTime)) {
       onCommit(null);
       return;
     }
-    const iso = combineDateAndTimeToIso(date, time);
+    const iso = combineDateAndTimeToIso(date, effectiveTime);
     onCommit(iso);
   };
 
@@ -143,10 +146,12 @@ function DateTimePair({ dateLabel, storedRaw, onCommit }: DateTimePairProps) {
           invalid={timeInvalid}
           errorMessage={t('reports.timeFormatError')}
           sx={timeFieldSx}
+          stepArrows
           onChange={(raw) => {
             const formatted = formatReportTimeInput(raw);
             setTimePart(formatted);
-            commit(datePart, formatted);
+            // Пустой ввод при наборе допускается; в payload — 00:00.
+            commit(datePart, formatted || '00:00');
           }}
         />
       </Box>

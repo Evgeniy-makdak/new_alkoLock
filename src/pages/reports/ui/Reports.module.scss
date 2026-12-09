@@ -377,10 +377,10 @@
 }
 
 .reportFilterTimeField {
-  flex: 0 0 84px !important;
-  width: 84px !important;
-  min-width: 84px !important;
-  max-width: 84px !important;
+  flex: 0 0 128px !important;
+  width: 128px !important;
+  min-width: 128px !important;
+  max-width: 128px !important;
   flex-shrink: 0 !important;
   box-sizing: border-box;
   overflow: visible;
@@ -389,20 +389,22 @@
   :global(.MuiTextField-root) {
     margin-top: 0;
     margin-bottom: 0;
-    width: 84px !important;
-    min-width: 84px !important;
-    max-width: 84px !important;
+    width: 128px !important;
+    min-width: 128px !important;
+    max-width: 128px !important;
     overflow: visible;
   }
 
   :global(.MuiInputLabel-root) {
+    max-width: none;
     overflow: visible;
+    white-space: nowrap;
   }
 
   :global(.MuiOutlinedInput-root) {
-    width: 84px !important;
-    min-width: 84px !important;
-    max-width: 84px !important;
+    width: 128px !important;
+    min-width: 128px !important;
+    max-width: 128px !important;
     min-height: 40px;
     box-sizing: border-box !important;
   }

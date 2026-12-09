@@ -492,10 +492,10 @@
   :global([class*='reportFilterTimeField']),
   :global([class*='reportFilterTimeField'] .MuiFormControl-root),
   :global([class*='reportFilterTimeField'] .MuiTextField-root) {
-    width: 84px !important;
-    min-width: 84px !important;
-    max-width: 84px !important;
-    flex: 0 0 84px !important;
+    width: 128px !important;
+    min-width: 128px !important;
+    max-width: 128px !important;
+    flex: 0 0 128px !important;
     overflow: visible !important;
   }
 
@@ -551,13 +551,14 @@
   :global([class*='reportFilterDateField'] .MuiInputLabel-root),
   :global([class*='reportFilterTimeField'] .MuiInputLabel-root) {
     overflow: visible !important;
-    max-width: calc(100% - 28px);
+    max-width: none !important;
+    white-space: nowrap;
   }
 
   :global([class*='reportFilterTimeField'] .MuiOutlinedInput-root) {
-    width: 84px !important;
-    min-width: 84px !important;
-    max-width: 84px !important;
+    width: 128px !important;
+    min-width: 128px !important;
+    max-width: 128px !important;
     min-height: 40px !important;
     box-sizing: border-box !important;
   }
@@ -666,17 +667,17 @@
     :global([class*='reportFilterTimeField']),
     :global([class*='reportFilterTimeField'] .MuiFormControl-root),
     :global([class*='reportFilterTimeField'] .MuiTextField-root) {
-      width: 84px !important;
-      min-width: 84px !important;
-      max-width: 84px !important;
-      flex: 0 0 84px !important;
-      overflow: hidden !important;
+      width: 128px !important;
+      min-width: 128px !important;
+      max-width: 128px !important;
+      flex: 0 0 128px !important;
+      overflow: visible !important;
     }
 
     :global([class*='reportFilterTimeField'] .MuiOutlinedInput-root) {
-      width: 84px !important;
-      min-width: 84px !important;
-      max-width: 84px !important;
+      width: 128px !important;
+      min-width: 128px !important;
+      max-width: 128px !important;
       min-height: 40px !important;
       box-sizing: border-box !important;
     }

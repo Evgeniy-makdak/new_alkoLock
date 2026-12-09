@@ -40,3 +40,17 @@ export function formatReportTimeInput(value: string): string {
 export function isCompleteReportTime(value: string): boolean {
   return /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
 }
+
+/** Шаг ЧЧ:ММ на delta минут с зацикливанием 00:00 ↔ 23:59. Неполное → старт с 00:00. */
+export function stepReportTime(value: string, deltaMinutes: number): string {
+  const base = isCompleteReportTime(value) ? value : '00:00';
+  const [hoursRaw, minutesRaw] = base.split(':');
+  const hours = Number(hoursRaw);
+  const minutes = Number(minutesRaw);
+  const dayMinutes = 24 * 60;
+  let total = hours * 60 + minutes + deltaMinutes;
+  total = ((total % dayMinutes) + dayMinutes) % dayMinutes;
+  const nextHours = Math.floor(total / 60);
+  const nextMinutes = total % 60;
+  return `${String(nextHours).padStart(2, '0')}:${String(nextMinutes).padStart(2, '0')}`;
+}
