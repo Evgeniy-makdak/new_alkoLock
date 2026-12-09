@@ -111,14 +111,23 @@ function DateTimePair({ dateLabel, storedRaw, onCommit }: DateTimePairProps) {
     }
   }, [storedKey, parsed]);
 
-  const commit = (date: Dayjs | null, time: string) => {
-    const effectiveTime = time.trim() ? time : '00:00';
-    if (!date || !isCompleteReportTime(effectiveTime)) {
+  const commit = (date: Dayjs | null, time: string, fromTimeInput = false) => {
+    // Дата не задана — фильтр очищается (штатное поведение поля даты).
+    if (!date) {
       onCommit(null);
       return;
     }
-    const iso = combineDateAndTimeToIso(date, effectiveTime);
-    onCommit(iso);
+    const effectiveTime = time.trim() ? time : '00:00';
+    if (!isCompleteReportTime(effectiveTime)) {
+      // Незавершённый ввод времени с клавиатуры: не трогаем уже сохранённое
+      // значение фильтра, иначе сбрасывается выбранная ранее дата.
+      if (fromTimeInput) {
+        return;
+      }
+      onCommit(combineDateAndTimeToIso(date, '00:00'));
+      return;
+    }
+    onCommit(combineDateAndTimeToIso(date, effectiveTime));
   };
 
   const timeInvalid = timePart.length > 0 && !isCompleteReportTime(timePart);
@@ -151,7 +160,8 @@ function DateTimePair({ dateLabel, storedRaw, onCommit }: DateTimePairProps) {
             const formatted = formatReportTimeInput(raw);
             setTimePart(formatted);
             // Пустой ввод при наборе допускается; в payload — 00:00.
-            commit(datePart, formatted || '00:00');
+            // Незавершённый ввод не трогает сохранённое значение (иначе сбрасывается дата).
+            commit(datePart, formatted, true);
           }}
         />
       </Box>

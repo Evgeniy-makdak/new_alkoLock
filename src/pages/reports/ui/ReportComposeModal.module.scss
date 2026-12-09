@@ -554,7 +554,11 @@
     max-width: 182px !important;
     min-height: 40px !important;
     box-sizing: border-box !important;
-    overflow: hidden !important;
+    /* По горизонтали клип сохраняем (календарик не заезжает на «Время»),
+       но не режем notch-обводку по вертикали (top:-5px) — иначе при
+       масштабировании браузера обрезается верхняя граница поля «Дата». */
+    overflow-x: clip !important;
+    overflow-y: visible !important;
     padding-right: 10px !important;
   }
 
@@ -670,7 +674,9 @@
       max-width: 182px !important;
       min-height: 40px !important;
       box-sizing: border-box !important;
-      overflow: hidden !important;
+      /* См. комментарий выше: не режем верхнюю границу поля «Дата» по вертикали. */
+      overflow-x: clip !important;
+      overflow-y: visible !important;
     }
 
     :global([class*='reportFilterDateField'] .MuiInputBase-input),
