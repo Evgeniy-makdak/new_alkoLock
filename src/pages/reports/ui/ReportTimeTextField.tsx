@@ -1,11 +1,19 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode, type KeyboardEvent } from 'react';
 
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp';
 import { IconButton, InputAdornment, TextField, Tooltip } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
 
-import { stepReportTime } from '@pages/reports/lib/formatReportTimeInput';
+import {
+  backspaceReportTimeAtCaret,
+  deleteReportTimeAtCaret,
+  getReportTimeSegmentSelection,
+  replaceReportTimeDigitAtCaret,
+  resolveReportTimeSegmentAtCaret,
+  stepReportTime,
+  stepReportTimeAtSegment,
+} from '@pages/reports/lib/formatReportTimeInput';
 import { OverflowTooltip } from '@shared/ui/overflow_tooltip/OverflowTooltip';
 
 type ReportTimeTextFieldProps = {
@@ -22,8 +30,8 @@ type ReportTimeTextFieldProps = {
   /** Tooltip с полным label/placeholder при обрезке текста в узком поле. */
   overflowTooltip?: boolean;
   /**
-   * Стрелки ↑/↓ (и клавиши) с шагом 1 мин и зацикливанием 00:00↔23:59.
-   * Только для полей времени в фильтрах отчётов — не включать для координат.
+   * Стрелки ↑/↓ (и клавиши) + сегментный UX ЧЧ:ММ (каретка/Backspace без сдвига).
+   * Только для datetime-фильтра отчётов — не включать для координат.
    */
   stepArrows?: boolean;
 };
@@ -46,9 +54,68 @@ export function ReportTimeTextField({
   const labelText = typeof label === 'string' ? label.trim() : '';
   const placeholderText = placeholder?.trim() ?? '';
   const overflowTitle = labelText || placeholderText;
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const pendingSelectionRef = useRef<{ start: number; end: number } | null>(null);
 
-  const applyStep = (deltaMinutes: number) => {
+  useLayoutEffect(() => {
+    if (!stepArrows) return;
+    const pending = pendingSelectionRef.current;
+    const input = inputRef.current;
+    if (!pending || !input) return;
+    input.setSelectionRange(pending.start, pending.end);
+    pendingSelectionRef.current = null;
+  }, [value, stepArrows]);
+
+  const applyMinuteStep = (deltaMinutes: number) => {
     onChange(stepReportTime(value, deltaMinutes));
+  };
+
+  const commitSegmentEdit = (
+    nextValue: string,
+    selection: { start: number; end: number },
+  ) => {
+    pendingSelectionRef.current = selection;
+    onChange(nextValue);
+  };
+
+  const handleSegmentKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const input = inputRef.current;
+    if (!input) return;
+
+    const caret = input.selectionStart ?? 0;
+    const selectionEnd = input.selectionEnd ?? caret;
+
+    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+      event.preventDefault();
+      const segment = resolveReportTimeSegmentAtCaret(caret);
+      const delta = event.key === 'ArrowUp' ? 1 : -1;
+      commitSegmentEdit(
+        stepReportTimeAtSegment(value, segment, delta),
+        getReportTimeSegmentSelection(segment),
+      );
+      return;
+    }
+
+    if (event.key === 'Backspace') {
+      event.preventDefault();
+      const next = backspaceReportTimeAtCaret(value, caret, selectionEnd);
+      commitSegmentEdit(next.value, { start: next.caret, end: next.caret });
+      return;
+    }
+
+    if (event.key === 'Delete') {
+      event.preventDefault();
+      const next = deleteReportTimeAtCaret(value, caret, selectionEnd);
+      commitSegmentEdit(next.value, { start: next.caret, end: next.caret });
+      return;
+    }
+
+    if (/^\d$/.test(event.key) && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault();
+      const writeCaret = selectionEnd > caret ? caret : caret;
+      const next = replaceReportTimeDigitAtCaret(value, writeCaret, event.key);
+      commitSegmentEdit(next.value, { start: next.caret, end: next.caret });
+    }
   };
 
   const field = (
@@ -68,6 +135,7 @@ export function ReportTimeTextField({
         placeholder={placeholder}
         error={invalid}
         size="small"
+        inputRef={stepArrows ? inputRef : undefined}
         InputLabelProps={{
           // При заполненном значении лейбл в notch не обрезаем («Время»).
           sx: {
@@ -76,7 +144,12 @@ export function ReportTimeTextField({
             whiteSpace: 'nowrap',
           },
         }}
-        inputProps={{ maxLength, inputMode, 'aria-invalid': invalid }}
+        inputProps={{
+          maxLength,
+          inputMode,
+          'aria-invalid': invalid,
+          ...(stepArrows ? { spellCheck: false, autoComplete: 'off' } : {}),
+        }}
         InputProps={
           stepArrows
             ? {
@@ -94,7 +167,7 @@ export function ReportTimeTextField({
                         tabIndex={-1}
                         aria-label="+"
                         onMouseDown={(event) => event.preventDefault()}
-                        onClick={() => applyStep(1)}
+                        onClick={() => applyMinuteStep(1)}
                         sx={{ padding: 0, width: 18, height: 16 }}>
                         <KeyboardArrowUpIcon sx={{ fontSize: 16 }} />
                       </IconButton>
@@ -103,7 +176,7 @@ export function ReportTimeTextField({
                         tabIndex={-1}
                         aria-label="-"
                         onMouseDown={(event) => event.preventDefault()}
-                        onClick={() => applyStep(-1)}
+                        onClick={() => applyMinuteStep(-1)}
                         sx={{ padding: 0, width: 18, height: 16 }}>
                         <KeyboardArrowDownIcon sx={{ fontSize: 16 }} />
                       </IconButton>
@@ -125,20 +198,32 @@ export function ReportTimeTextField({
           },
           ...(Array.isArray(sx) ? sx : sx ? [sx] : []),
         ]}
-        onChange={(e) => onChange(e.target.value)}
-        onKeyDown={
+        onChange={(e) => {
+          if (stepArrows) {
+            // Сегментный ввод идёт через onKeyDown; onChange — запас для paste/IME.
+            return;
+          }
+          onChange(e.target.value);
+        }}
+        onPaste={
           stepArrows
             ? (event) => {
-                if (event.key === 'ArrowUp') {
-                  event.preventDefault();
-                  applyStep(1);
-                } else if (event.key === 'ArrowDown') {
-                  event.preventDefault();
-                  applyStep(-1);
+                event.preventDefault();
+                const text = event.clipboardData.getData('text') ?? '';
+                const digits = text.replace(/\D/g, '').slice(0, 4);
+                if (!digits) return;
+                let nextValue = value;
+                let caret = inputRef.current?.selectionStart ?? 0;
+                for (const digit of digits) {
+                  const next = replaceReportTimeDigitAtCaret(nextValue, caret, digit);
+                  nextValue = next.value;
+                  caret = next.caret;
                 }
+                commitSegmentEdit(nextValue, { start: caret, end: caret });
               }
             : undefined
         }
+        onKeyDown={stepArrows ? handleSegmentKeyDown : undefined}
       />
     </Tooltip>
   );
