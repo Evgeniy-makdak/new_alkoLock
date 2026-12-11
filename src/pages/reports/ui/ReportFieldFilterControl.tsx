@@ -370,11 +370,10 @@ export function ReportFieldFilterControl({
         </Box>
       );
     }
-    // Телефон: только выбор из списка (строка номера). Enter по «4» ≠ числовой eq.
+    // Справочники: только выбор из списка. Телефон — строка, допускаем ручной ввод подстроки.
     const allowDomainFreeText =
       !isDictionarySelectFilter &&
-      !isPhoneValueFilter &&
-      (!domainMode.isSingle || isReportFreeTextField(field));
+      (!domainMode.isSingle || isReportFreeTextField(field) || isPhoneValueFilter);
     return (
       <ReportSearchMultipleSelect
         key={`${controlId}__${filterOperationCode ?? 'none'}`}
@@ -389,7 +388,7 @@ export function ReportFieldFilterControl({
         isLoading={remoteLoading}
         sx={controlSx}
         slotProps={reportFilterAutocompleteSlotProps}
-        selectionOnly={isDictionarySelectFilter || isPhoneValueFilter}
+        selectionOnly={isDictionarySelectFilter}
         commitFreeText={allowDomainFreeText}
         onInputChange={domainOnInputChange}
         setValueStore={(_, next) =>

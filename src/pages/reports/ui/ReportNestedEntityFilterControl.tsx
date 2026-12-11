@@ -403,11 +403,11 @@ export function NestedFilterValueControl({
   }
 
   const forceSingle = isBooleanValueField || valueMode.isSingle;
-  // Справочники + телефон: только пункт из списка (телефон — строка, не число).
+  // Справочники: только пункт из списка. Телефон — строка, допускаем ручной ввод подстроки.
   const allowValueFreeText =
     !isDictionarySelectFilter &&
-    !isPhoneValueFilter &&
-    (!forceSingle || (!isBooleanValueField && isReportFreeTextField(fetchTarget.field)));
+    (!forceSingle ||
+      (!isBooleanValueField && (isReportFreeTextField(fetchTarget.field) || isPhoneValueFilter)));
 
   return (
     <ReportSearchMultipleSelect
@@ -423,7 +423,7 @@ export function NestedFilterValueControl({
       isLoading={valueLoadKind === 'domainList' ? remoteLoading : false}
       sx={controlSx}
       slotProps={reportFilterAutocompleteSlotProps}
-      selectionOnly={isDictionarySelectFilter || isPhoneValueFilter}
+      selectionOnly={isDictionarySelectFilter}
       commitFreeText={allowValueFreeText}
       onInputChange={domainListOnInputChange}
       setValueStore={(_, next) =>
