@@ -4,9 +4,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 
 import {
   REPORT_COORDINATE_PAIR_INPUT_MAX_LENGTH,
-  finalizeReportCoordinatePairInput,
   formatReportCoordinatePairInput,
-  isAcceptableReportCoordinatePairFilterValue,
   isCompleteReportCoordinatePair,
   isValidReportCoordinatePairInput,
 } from '@pages/reports/lib/formatReportCoordinateInput';
@@ -32,12 +30,9 @@ export function ReportCoordinatePairFilterField({
 }: ReportCoordinatePairFilterFieldProps) {
   const { t } = useTranslation();
   const pairValue = value[0]?.value != null ? String(value[0].value) : '';
-  // Красным — синтаксис или завершённая пара вне диапазона; набор одной широты не подсвечиваем.
   const invalid =
     pairValue.length > 0 &&
-    (!isValidReportCoordinatePairInput(pairValue) ||
-      (isCompleteReportCoordinatePair(pairValue) &&
-        !isAcceptableReportCoordinatePairFilterValue(pairValue)));
+    (!isValidReportCoordinatePairInput(pairValue) || !isCompleteReportCoordinatePair(pairValue));
 
   const applyFormattedValue = (raw: string) => {
     const formatted = formatReportCoordinatePairInput(raw);
@@ -56,14 +51,6 @@ export function ReportCoordinatePairFilterField({
       sx={sx}
       overflowTooltip={overflowTooltip}
       onChange={applyFormattedValue}
-      onBlur={() => {
-        if (!pairValue.trim()) {
-          onChange([]);
-          return;
-        }
-        const finalized = finalizeReportCoordinatePairInput(pairValue);
-        onChange(finalized ? [{ value: finalized, label: finalized }] : []);
-      }}
     />
   );
 }

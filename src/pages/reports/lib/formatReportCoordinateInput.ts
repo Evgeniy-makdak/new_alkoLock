@@ -4,180 +4,46 @@ import {
   isReportEmptyValue,
 } from './reportDisplayValue';
 
-/** Дробная часть в маске фильтра: до 7 знаков. */
-export const REPORT_COORDINATE_FILTER_FRACTION_DIGITS = 7;
-/** Отображение в гриде — прежние 5 знаков (не меняем таблицу). */
-const DISPLAY_COORDINATE_FRACTION_DIGITS = 5;
+const COORDINATE_FRACTION_DIGITS = 5;
+const COORDINATE_INTEGER_DIGITS = 2;
+const COORDINATE_DIGIT_COUNT = COORDINATE_INTEGER_DIGITS + COORDINATE_FRACTION_DIGITS;
 
-/** Широта ±90 → до 2 цифр целой; долгота ±180 → до 3. */
-export type ReportCoordinateAxis = 'latitude' | 'longitude' | 'generic';
-
-export function resolveReportCoordinateAxis(fieldName: string): ReportCoordinateAxis {
-  const lower = (fieldName ?? '').toLowerCase();
-  const leaf = lower.includes('.') ? lower.slice(lower.lastIndexOf('.') + 1) : lower;
-  if (leaf === 'latitude') return 'latitude';
-  if (leaf === 'longitude') return 'longitude';
-  return 'generic';
-}
-
-export function getReportCoordinateMaxIntegerDigits(axis: ReportCoordinateAxis): number {
-  return axis === 'latitude' ? 2 : 3;
-}
-
-/** Географические пределы (широта ±90, долгота ±180). */
-export function getReportCoordinateRange(axis: ReportCoordinateAxis): { min: number; max: number } {
-  if (axis === 'latitude') return { min: -90, max: 90 };
-  return { min: -180, max: 180 };
-}
-
-/** Макс. длина одного поля: «-» + 3 + «.» + 7. */
-export const REPORT_COORDINATE_INPUT_MAX_LENGTH =
-  1 + 3 + 1 + REPORT_COORDINATE_FILTER_FRACTION_DIGITS;
-
-/** Макс. длина пары «широта:долгота». */
+/** Макс. длина маски «широта:долгота» (59.84391:30.00875). */
 export const REPORT_COORDINATE_PAIR_INPUT_MAX_LENGTH =
-  REPORT_COORDINATE_INPUT_MAX_LENGTH + 1 + REPORT_COORDINATE_INPUT_MAX_LENGTH;
+  COORDINATE_INTEGER_DIGITS + 1 + COORDINATE_FRACTION_DIGITS + 1 +
+  COORDINATE_INTEGER_DIGITS + 1 + COORDINATE_FRACTION_DIGITS;
 
-/**
- * Маска фильтра: символы 0123456789-; точка подставляется после max целых цифр оси.
- * Дробная — до 7 знаков.
- */
-export function formatReportCoordinateInput(
-  value: string,
-  axis: ReportCoordinateAxis = 'generic',
-): string {
-  const maxInt = getReportCoordinateMaxIntegerDigits(axis);
-  const negative = /^\s*-/.test(value);
-  const digits = value.replace(/\D/g, '').slice(0, maxInt + REPORT_COORDINATE_FILTER_FRACTION_DIGITS);
+/** Маска: только цифры; после 2-й цифры точка подставляется сама, затем до 5 цифр дробной части. */
+export function formatReportCoordinateInput(value: string): string {
+  const numbers = value.replace(/\D/g, '').slice(0, COORDINATE_INTEGER_DIGITS + COORDINATE_FRACTION_DIGITS);
 
-  if (!digits) {
-    return negative ? '-' : '';
+  if (numbers.length === 0) {
+    return '';
   }
 
-  const sign = negative ? '-' : '';
-  if (digits.length < maxInt) {
-    return `${sign}${digits}`;
+  if (numbers.length === 1) {
+    return numbers;
   }
 
-  if (digits.length === maxInt) {
-    return `${sign}${digits}.`;
+  if (numbers.length === 2) {
+    return `${numbers}.`;
   }
 
-  const intPart = digits.slice(0, maxInt);
-  const fracPart = digits.slice(maxInt, maxInt + REPORT_COORDINATE_FILTER_FRACTION_DIGITS);
-  return `${sign}${intPart}.${fracPart}`;
+  const intPart = numbers.slice(0, COORDINATE_INTEGER_DIGITS);
+  const fracPart = numbers.slice(
+    COORDINATE_INTEGER_DIGITS,
+    COORDINATE_INTEGER_DIGITS + COORDINATE_FRACTION_DIGITS,
+  );
+  return `${intPart}.${fracPart}`;
 }
 
-/** Синтаксис маски (в т.ч. незавершённый ввод). */
-export function isValidReportCoordinateInput(
-  value: string,
-  axis: ReportCoordinateAxis = 'generic',
-): boolean {
+export function isValidReportCoordinateInput(value: string): boolean {
   if (!value) return true;
-  const maxInt = getReportCoordinateMaxIntegerDigits(axis);
-  const pattern = new RegExp(
-    `^-?\\d{1,${maxInt}}(\\.\\d{0,${REPORT_COORDINATE_FILTER_FRACTION_DIGITS}})?$|^-$`,
-  );
-  return pattern.test(value);
+  return /^\d{1,2}(\.\d{0,5})?$/.test(value);
 }
 
-/** Есть целая часть и хотя бы начата/готова дробная (после авто-точки). */
-export function isCompleteReportCoordinate(
-  value: string,
-  axis: ReportCoordinateAxis = 'generic',
-): boolean {
-  const maxInt = getReportCoordinateMaxIntegerDigits(axis);
-  const pattern = new RegExp(
-    `^-?\\d{1,${maxInt}}\\.\\d{1,${REPORT_COORDINATE_FILTER_FRACTION_DIGITS}}$`,
-  );
-  return pattern.test(value);
-}
-
-/**
- * Завершение ввода: дробную часть дополняем нулями до 7; у целой убираем лидирующие нули
- * (оставляя хотя бы одну цифру). Пусто / только «-» → ''.
- */
-export function finalizeReportCoordinateInput(
-  value: string,
-  axis: ReportCoordinateAxis = 'generic',
-): string {
-  const trimmed = value.trim();
-  if (!trimmed || trimmed === '-') return '';
-
-  const negative = trimmed.startsWith('-');
-  const maxInt = getReportCoordinateMaxIntegerDigits(axis);
-  const digits = trimmed.replace(/\D/g, '');
-  if (!digits) return '';
-
-  let intRaw = digits.slice(0, Math.min(digits.length, maxInt));
-  let fracRaw =
-    digits.length > maxInt
-      ? digits.slice(maxInt, maxInt + REPORT_COORDINATE_FILTER_FRACTION_DIGITS)
-      : trimmed.includes('.')
-        ? ''
-        : '';
-
-  // Если точки ещё не было и цифр меньше maxInt — целая как есть, дробь пустая → нули.
-  if (!trimmed.includes('.') && digits.length <= maxInt) {
-    intRaw = digits;
-    fracRaw = '';
-  }
-
-  intRaw = intRaw.replace(/^0+(?=\d)/, '') || '0';
-  const frac = fracRaw.padEnd(REPORT_COORDINATE_FILTER_FRACTION_DIGITS, '0');
-  const sign = negative ? '-' : '';
-  return `${sign}${intRaw}.${frac}`;
-}
-
-export function parseReportCoordinateNumber(value: string): number | null {
-  const trimmed = value.trim().replace(',', '.');
-  if (!trimmed || trimmed === '-' || trimmed.endsWith('.')) return null;
-  const num = Number(trimmed);
-  return Number.isFinite(num) ? num : null;
-}
-
-export function isReportCoordinateInRange(
-  value: string,
-  axis: ReportCoordinateAxis = 'generic',
-): boolean {
-  const num = parseReportCoordinateNumber(value);
-  if (num == null) return false;
-  const { min, max } = getReportCoordinateRange(axis);
-  return num >= min && num <= max;
-}
-
-/**
- * Значение фильтра после завершения ввода: финализировано и в диапазоне оси.
- * Пустая строка — «ещё нет значения» (не ошибка формата).
- */
-export function isAcceptableReportCoordinateFilterValue(
-  value: string,
-  axis: ReportCoordinateAxis = 'generic',
-): boolean {
-  const trimmed = value.trim();
-  if (!trimmed) return true;
-  if (trimmed === '-') return false;
-  const finalized = finalizeReportCoordinateInput(trimmed, axis);
-  if (!finalized) return false;
-  return isReportCoordinateInRange(finalized, axis);
-}
-
-/** Для between: оба числа валидны и end > start. */
-export function isValidReportCoordinateBetweenRange(
-  startRaw: string,
-  endRaw: string,
-  axis: ReportCoordinateAxis = 'generic',
-): boolean {
-  const start = finalizeReportCoordinateInput(startRaw, axis);
-  const end = finalizeReportCoordinateInput(endRaw, axis);
-  if (!start || !end) return false;
-  if (!isReportCoordinateInRange(start, axis) || !isReportCoordinateInRange(end, axis)) {
-    return false;
-  }
-  const a = parseReportCoordinateNumber(start);
-  const b = parseReportCoordinateNumber(end);
-  if (a == null || b == null) return false;
-  return b > a;
+export function isCompleteReportCoordinate(value: string): boolean {
+  return /^\d{1,2}\.\d{1,5}$/.test(value);
 }
 
 function tryParseTwoPartCoordinatePaste(
@@ -205,8 +71,8 @@ function tryParseTwoPartCoordinatePaste(
 }
 
 function formatCoordinatePairParts(latPart: string, lonPart: string): string {
-  const lat = latPart ? formatReportCoordinateInput(latPart, 'latitude') : '';
-  const lon = lonPart ? formatReportCoordinateInput(lonPart, 'longitude') : '';
+  const lat = latPart ? formatReportCoordinateInput(latPart) : '';
+  const lon = lonPart ? formatReportCoordinateInput(lonPart) : '';
   if (!lat && !lon) return '';
   if (!lon) return lat;
   if (!lat) return lon;
@@ -214,7 +80,9 @@ function formatCoordinatePairParts(latPart: string, lonPart: string): string {
 }
 
 /**
- * Маска пары: широта (2+7) : долгота (3+7); «:» / вставка с пробелом/; .
+ * Маска пары координат: каждая часть — как formatReportCoordinateInput;
+ * между широтой и долготой «:» подставляется автоматически.
+ * Поддерживает вставку «59.84391 30.00875», «59.84391:30.00875», «59.84391;30.00875».
  */
 export function formatReportCoordinatePairInput(value: string): string {
   if (!value.trim()) return '';
@@ -224,22 +92,14 @@ export function formatReportCoordinatePairInput(value: string): string {
     return formatCoordinatePairParts(twoPart.latPart, twoPart.lonPart);
   }
 
-  const negativeLat = /^\s*-/.test(value);
-  // Поток цифр: сначала широта (2+7), затем долгота (3+7); минус только у широты из leading.
-  const maxLat = getReportCoordinateMaxIntegerDigits('latitude') + REPORT_COORDINATE_FILTER_FRACTION_DIGITS;
-  const maxLon = getReportCoordinateMaxIntegerDigits('longitude') + REPORT_COORDINATE_FILTER_FRACTION_DIGITS;
-  const allDigits = value.replace(/\D/g, '').slice(0, maxLat + maxLon);
-  const latDigits = allDigits.slice(0, maxLat);
-  const lonDigits = allDigits.slice(maxLat);
+  const allDigits = value.replace(/\D/g, '').slice(0, COORDINATE_DIGIT_COUNT * 2);
+  const latDigits = allDigits.slice(0, COORDINATE_DIGIT_COUNT);
+  const lonDigits = allDigits.slice(COORDINATE_DIGIT_COUNT);
 
-  const lat = latDigits
-    ? formatReportCoordinateInput(`${negativeLat ? '-' : ''}${latDigits}`, 'latitude')
-    : negativeLat
-      ? '-'
-      : '';
+  const lat = latDigits ? formatReportCoordinateInput(latDigits) : '';
   if (!lonDigits) return lat;
 
-  const lon = formatReportCoordinateInput(lonDigits, 'longitude');
+  const lon = formatReportCoordinateInput(lonDigits);
   return lat ? `${lat}:${lon}` : lon;
 }
 
@@ -247,61 +107,23 @@ export function isValidReportCoordinatePairInput(value: string): boolean {
   if (!value) return true;
   const normalized = value.replace(';', ':');
   if (!normalized.includes(':')) {
-    return isValidReportCoordinateInput(normalized, 'latitude');
+    return isValidReportCoordinateInput(normalized);
   }
   const [lat, lon = ''] = normalized.split(':');
-  return (
-    isValidReportCoordinateInput(lat, 'latitude') &&
-    isValidReportCoordinateInput(lon, 'longitude')
-  );
+  return isValidReportCoordinateInput(lat) && isValidReportCoordinateInput(lon);
 }
 
 export function isCompleteReportCoordinatePair(value: string): boolean {
   const normalized = value.replace(';', ':');
   if (!normalized.includes(':')) return false;
   const [lat, lon = ''] = normalized.split(':');
-  return (
-    isCompleteReportCoordinate(lat, 'latitude') &&
-    isCompleteReportCoordinate(lon, 'longitude')
-  );
+  return isCompleteReportCoordinate(lat) && isCompleteReportCoordinate(lon);
 }
 
-export function finalizeReportCoordinatePairInput(value: string): string {
-  const normalized = value.replace(';', ':').trim();
-  if (!normalized) return '';
-  if (!normalized.includes(':')) {
-    return finalizeReportCoordinateInput(normalized, 'latitude');
-  }
-  const [latRaw, lonRaw = ''] = normalized.split(':');
-  const lat = finalizeReportCoordinateInput(latRaw, 'latitude');
-  const lon = finalizeReportCoordinateInput(lonRaw, 'longitude');
-  if (!lat && !lon) return '';
-  if (!lon) return lat;
-  if (!lat) return lon;
-  return `${lat}:${lon}`;
-}
-
-export function isAcceptableReportCoordinatePairFilterValue(value: string): boolean {
-  const trimmed = value.trim();
-  if (!trimmed) return true;
-  const finalized = finalizeReportCoordinatePairInput(trimmed);
-  if (!finalized.includes(':')) return false;
-  const [lat, lon = ''] = finalized.split(':');
-  return (
-    Boolean(lat) &&
-    Boolean(lon) &&
-    isReportCoordinateInRange(lat, 'latitude') &&
-    isReportCoordinateInRange(lon, 'longitude')
-  );
-}
-
-export function truncateReportCoordinateDecimals(
-  num: number,
-  fractionDigits: number = DISPLAY_COORDINATE_FRACTION_DIGITS,
-): number {
+export function truncateReportCoordinateDecimals(num: number): number {
   const sign = num < 0 ? -1 : 1;
   const abs = Math.abs(num);
-  const factor = 10 ** fractionDigits;
+  const factor = 10 ** COORDINATE_FRACTION_DIGITS;
   return (sign * Math.trunc(abs * factor)) / factor;
 }
 
@@ -310,9 +132,17 @@ export function normalizeReportCoordinateString(value: string): string | null {
   const trimmed = value.trim().replace(',', '.');
   if (!trimmed) return null;
 
-  const finalized = finalizeReportCoordinateInput(trimmed, 'generic');
-  if (!finalized) return null;
-  return finalized;
+  const masked = formatReportCoordinateInput(trimmed);
+  if (!masked || masked.endsWith('.')) {
+    return masked || null;
+  }
+
+  const match = masked.match(/^(\d{1,2})(?:\.(\d+))?$/);
+  if (!match) return null;
+
+  const intPart = match[1];
+  const frac = match[2] ?? '';
+  return frac.length > 0 ? `${intPart}.${frac}` : intPart;
 }
 
 export function normalizeReportCoordinateFilterValue(value: unknown): number | null {
@@ -343,6 +173,6 @@ export function formatReportCoordinateDisplay(value: unknown): string {
   }
 
   const truncated = truncateReportCoordinateDecimals(num);
-  const fixed = truncated.toFixed(DISPLAY_COORDINATE_FRACTION_DIGITS);
+  const fixed = truncated.toFixed(COORDINATE_FRACTION_DIGITS);
   return fixed.replace(/\.?0+$/, '') || '0';
 }

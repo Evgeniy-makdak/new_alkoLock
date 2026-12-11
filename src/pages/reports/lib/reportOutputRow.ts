@@ -1,9 +1,4 @@
-import {
-  isAcceptableReportCoordinateFilterValue,
-  isAcceptableReportCoordinatePairFilterValue,
-  isValidReportCoordinateBetweenRange,
-  resolveReportCoordinateAxis,
-} from './formatReportCoordinateInput';
+import { findReferenceEntityFieldByAttribute } from './findReferenceEntityFieldByAttribute';
 import {
   isReportBetweenFilterOperation,
   isReportBetweenFilterValuesComplete,
@@ -11,12 +6,7 @@ import {
   resolveReportOperationNumberParameter,
 } from './mapReportQueryOperator';
 import { stripDuplicateColumnSuffix } from './reportColumnDuplicate';
-import {
-  isReportCoordinatesCompositePath,
-  isReportCoordinatesCompositePropertyFieldName,
-} from './reportCoordinateComposite';
 import { resolveReportOutputPrimaryField } from './reportEntityCompositeFields';
-import { isReportCoordinateField } from './reportFieldFilterKind';
 import {
   isNestedFilterPathReadyForValueInput,
   normalizeNestedFilterPath,
@@ -35,35 +25,6 @@ import type {
   ReportOutputRow,
   ReportUiFilterSelections,
 } from '../types/reportApiTypes';
-
-function rawFilterSlot(values: Values, index: number): string {
-  const raw = values[index]?.value;
-  return raw == null || raw === '' ? '' : String(raw);
-}
-
-/** Координатные фильтры: значение должно пройти маску/диапазон (и between: end > start). */
-function areCoordinateFilterValuesAcceptable(
-  field: ReportFieldDefinition,
-  values: Values,
-  needsBetweenPair: boolean,
-): boolean {
-  const isPair =
-    isReportCoordinatesCompositePropertyFieldName(field.fieldName) ||
-    isReportCoordinatesCompositePath(field.fieldName);
-  if (isPair) {
-    const pair = rawFilterSlot(values, 0);
-    return Boolean(pair) && isAcceptableReportCoordinatePairFilterValue(pair);
-  }
-  if (!isReportCoordinateField(field)) return true;
-  const axis = resolveReportCoordinateAxis(field.fieldName);
-  if (needsBetweenPair) {
-    const start = rawFilterSlot(values, 0);
-    const end = rawFilterSlot(values, 1);
-    return isValidReportCoordinateBetweenRange(start, end, axis);
-  }
-  const single = rawFilterSlot(values, 0);
-  return Boolean(single) && isAcceptableReportCoordinateFilterValue(single, axis);
-}
 
 export function hasReportTableFields(row: ReportOutputRow): boolean {
   return row.reportTableFields.length > 0;
@@ -159,21 +120,12 @@ export function isReportOutputRowComplete(
 
   const nestedValues = nestedState?.values ?? [];
   const scalarValues = row.filterSelections[primaryField.fieldName] ?? [];
-  const valueFieldForCoords = attributeField ?? primaryField;
   const nestedValuesReady = needsBetweenPair
     ? isReportBetweenFilterValuesComplete(nestedValues)
     : nestedValues.length > 0;
   const scalarValuesReady = needsBetweenPair
     ? isReportBetweenFilterValuesComplete(scalarValues)
     : scalarValues.length > 0;
-  const nestedCoordsOk =
-    valueNotRequired ||
-    !nestedValuesReady ||
-    areCoordinateFilterValuesAcceptable(valueFieldForCoords, nestedValues, needsBetweenPair);
-  const scalarCoordsOk =
-    valueNotRequired ||
-    !scalarValuesReady ||
-    areCoordinateFilterValuesAcceptable(primaryField, scalarValues, needsBetweenPair);
 
   const nestedTerminalReady = Boolean(
     refEntity &&
@@ -182,15 +134,13 @@ export function isReportOutputRowComplete(
         nestedPath,
         referenceEntityMetadataByName,
       ) &&
-      (nestedValuesReady || valueNotRequired) &&
-      nestedCoordsOk,
+      (nestedValuesReady || valueNotRequired),
   );
 
   const scalarTerminalReady = Boolean(
     !refEntity &&
       primaryField.filterable &&
-      (scalarValuesReady || valueNotRequired) &&
-      scalarCoordsOk,
+      (scalarValuesReady || valueNotRequired),
   );
 
   const outputControlsReady = Boolean(

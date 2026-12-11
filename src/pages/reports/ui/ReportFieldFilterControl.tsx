@@ -246,8 +246,8 @@ export function ReportFieldFilterControl({
     );
   }
 
-  // Координаты — всегда маскированный ввод (не domainList/dropdown).
-  if (isCoordinatesComposite) {
+  // Координаты с доменным API (DeviceEvent и т.п.) — dropdown ниже; иначе ручной ввод.
+  if (isCoordinatesComposite && nestedValueLoadKind !== 'domainList') {
     return (
       <ReportCoordinatePairFilterField
         label={label}
@@ -259,14 +259,11 @@ export function ReportFieldFilterControl({
     );
   }
 
-  if (isReportCoordinateField(field)) {
+  if (isReportCoordinateField(field) && nestedValueLoadKind !== 'domainList') {
     return (
       <ReportCoordinateFilterField
         label={label}
         value={value}
-        fieldName={field.fieldName}
-        operationCode={filterOperationCode}
-        operationNumberParameter={filterOperationNumberParameter}
         onChange={onChange}
         sx={controlSx}
         overflowTooltip={compact}
