@@ -313,8 +313,6 @@ export function NestedFilterValueControl({
     );
   }
 
-  // domainList для координат — общий select ниже (пары / lat / lon из device-events).
-
   const valueMode = resolveReportFilterValueControlMode({
     operationCode: filterOperationCode,
     numberParameter: filterOperationNumberParameter,

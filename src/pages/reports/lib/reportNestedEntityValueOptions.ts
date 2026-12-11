@@ -41,10 +41,6 @@ function isCoordinatesCompositeFilterField(field: ReportFieldDefinition): boolea
   );
 }
 
-function canLoadCoordinatesFromDomainApi(leafEntityName: string): boolean {
-  return Boolean(resolveReportDomainListEntityName(leafEntityName));
-}
-
 /** Список сущностей (id + подпись) вместо значений скалярного поля. */
 export function isNestedEntityListPickerField(
   field: ReportFieldDefinition,
@@ -74,7 +70,7 @@ export function shouldForceReportLeafDomainList(
 
 /**
  * Листовое «Значение»: тип/ENUM/BOOLEAN из metadata; иначе доменный API по leafEntityName.
- * Координаты при наличии доменного API — dropdown (пары / lat / lon), не ручной ввод.
+ * Координаты всегда ручной ввод с маской (не dropdown domainList) — иначе маска не видна.
  */
 export function resolveNestedEntityValueLoadKind(
   field: ReportFieldDefinition | undefined,
@@ -123,16 +119,16 @@ export function resolveNestedEntityValueLoadKind(
     return 'domainList';
   }
 
+  // Координаты: всегда TextField с маской (2+7 / 3+7 / пара lat:lon).
+  // Раньше при DeviceEvent и др. уходили в domainList — dropdown без маски.
   if (field && isCoordinatesCompositeFilterField(field)) {
-    return canLoadCoordinatesFromDomainApi(leafEntityName)
-      ? 'domainList'
-      : 'coordinatePairInput';
+    return 'coordinatePairInput';
   }
 
-  // BOOLEAN / ENUM / DATETIME / YEAR — из metadata; COORDINATE — из domain API при наличии.
+  // BOOLEAN / ENUM / DATETIME / YEAR — из metadata; lat/lon — маска, не domainList.
   const fromMetadata = resolveReportMetadataValueLoadKind(field);
   if (fromMetadata === 'coordinate') {
-    return canLoadCoordinatesFromDomainApi(leafEntityName) ? 'domainList' : 'coordinate';
+    return 'coordinate';
   }
   if (fromMetadata !== 'textInput') {
     return fromMetadata;
