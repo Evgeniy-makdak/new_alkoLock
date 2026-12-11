@@ -26,6 +26,7 @@ import { buildNestedEntityStaticValueOptions } from '@pages/reports/lib/reportNe
 import {
   isReportBooleanField,
   isReportFreeTextField,
+  isReportPhoneFilterAttribute,
 } from '@pages/reports/lib/reportFieldFilterKind';
 import {
   commitReportBetweenFilterSlot,
@@ -327,6 +328,14 @@ export function NestedFilterValueControl({
     filterOperationNumberParameter,
   );
 
+  // Телефон: полный список + клиентский filterOptions; не гоняем Users API search (#10).
+  const isPhoneValueFilter = isReportPhoneFilterAttribute(fetchTarget.field.fieldName);
+  const domainListServerFilter = valueLoadKind === 'domainList' && !isPhoneValueFilter;
+  const domainListOnInputChange =
+    valueLoadKind === 'domainList' && !isPhoneValueFilter
+      ? (next: string) => setSearchQuery(next)
+      : undefined;
+
   if (
     !isBooleanValueField &&
     isReportBetweenFilterOperation(filterOperationCode, filterOperationNumberParameter)
@@ -342,14 +351,12 @@ export function NestedFilterValueControl({
           label={t('reports.dateRangeStart')}
           values={displayValueOptions}
           value={reportBetweenSlotValues(values, 0)}
-          serverFilter={valueLoadKind === 'domainList'}
+          serverFilter={domainListServerFilter}
           isLoading={valueLoadKind === 'domainList' ? remoteLoading : false}
           sx={controlSx}
           slotProps={reportFilterAutocompleteSlotProps}
           commitFreeText
-          onInputChange={
-            valueLoadKind === 'domainList' ? (next) => setSearchQuery(next) : undefined
-          }
+          onInputChange={domainListOnInputChange}
           setValueStore={(_, next) =>
             onChange(
               commitReportBetweenFilterSlot(
@@ -375,14 +382,12 @@ export function NestedFilterValueControl({
           label={t('reports.dateRangeEnd')}
           values={displayValueOptions}
           value={reportBetweenSlotValues(values, 1)}
-          serverFilter={valueLoadKind === 'domainList'}
+          serverFilter={domainListServerFilter}
           isLoading={valueLoadKind === 'domainList' ? remoteLoading : false}
           sx={controlSx}
           slotProps={reportFilterAutocompleteSlotProps}
           commitFreeText
-          onInputChange={
-            valueLoadKind === 'domainList' ? (next) => setSearchQuery(next) : undefined
-          }
+          onInputChange={domainListOnInputChange}
           setValueStore={(_, next) =>
             onChange(
               commitReportBetweenFilterSlot(
@@ -413,15 +418,13 @@ export function NestedFilterValueControl({
       label={t('reports.terminalValuesLabel', { parameter: segment.label })}
       values={displayValueOptions}
       value={forceSingle ? values.slice(0, 1) : values}
-      serverFilter={valueLoadKind === 'domainList'}
+      serverFilter={domainListServerFilter}
       isLoading={valueLoadKind === 'domainList' ? remoteLoading : false}
       sx={controlSx}
       slotProps={reportFilterAutocompleteSlotProps}
       selectionOnly={isDictionarySelectFilter}
       commitFreeText={allowValueFreeText}
-      onInputChange={
-        valueLoadKind === 'domainList' ? (next) => setSearchQuery(next) : undefined
-      }
+      onInputChange={domainListOnInputChange}
       setValueStore={(_, next) =>
         onChange(
           forceSingle

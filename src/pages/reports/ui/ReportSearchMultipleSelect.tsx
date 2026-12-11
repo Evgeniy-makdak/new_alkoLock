@@ -292,6 +292,8 @@ export function ReportSearchMultipleSelect<T>({
         slotProps={slotProps}
         // selectionOnly: только пункты из values; иначе прежний freeSolo (по умолчанию true).
         freeSolo={selectionOnly ? false : rest.freeSolo}
+        // serverFilter обновляет options → MUI reset; без этого текст в «Значение» пропадает (#9).
+        preserveInputOnReset={rest.serverFilter !== false}
         onInputChange={handleInputChange}
         onBlur={handleBlur}
         setValueStore={guardedSetValueStore}

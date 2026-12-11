@@ -20,6 +20,14 @@ export function isReportFreeTextField(field: ReportFieldDefinition | undefined):
   );
 }
 
+/** Телефон в фильтре отчёта — клиентская подстрока; Users API searchQuery по телефону некорректен. */
+export function isReportPhoneFilterAttribute(fieldName: string | undefined): boolean {
+  const name = (fieldName ?? '').trim().toLowerCase();
+  if (!name) return false;
+  const leaf = name.includes('.') ? name.slice(name.lastIndexOf('.') + 1) : name;
+  return leaf === 'phone';
+}
+
 function coordinateFieldLeafName(fieldName: string): string {
   const lower = fieldName.toLowerCase();
   const leaf = lower.includes('.') ? lower.slice(lower.lastIndexOf('.') + 1) : lower;

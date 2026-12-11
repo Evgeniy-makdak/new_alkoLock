@@ -136,6 +136,11 @@ export type SearchMultipleSelectProps<T> = {
   mobileModalPicker?: boolean;
   /** Лимит выбранных значений; включает режим чипов (multiple) и блокирует список при достижении лимита. */
   maxValues?: number;
+  /**
+   * Не сбрасывать inputValue на reason=reset (смена options при serverFilter).
+   * Нужен отчётам: иначе набранный текст исчезает, хотя список уже отфильтрован.
+   */
+  preserveInputOnReset?: boolean;
 } & Partial<
   Omit<AutocompleteProps<Value, boolean, boolean, boolean>, 'onInputChange' | 'value' | 'name'>
 >;
@@ -522,6 +527,7 @@ export function SearchMultipleSelect<T>({
   size,
   /** По умолчанию true — прежнее поведение; false запрещает произвольный ввод. */
   freeSolo = true,
+  preserveInputOnReset = false,
   ...rest
 }: SearchMultipleSelectProps<T>) {
   const { t } = useTranslation();
@@ -736,8 +742,14 @@ export function SearchMultipleSelect<T>({
     value: string,
     reason: AutocompleteInputChangeReason,
   ) => {
-    if (reason === 'reset' && value !== '[object Object]') {
-      setInputState(value);
+    if (reason === 'reset') {
+      // MUI шлёт reset при обновлении options (serverFilter) и затирает набор.
+      // Очистку после выбора/clear делаем в onChange / reason=clear.
+      if (preserveInputOnReset) return;
+      if (value !== '[object Object]') {
+        setInputState(value);
+      }
+      return;
     }
     if (reason === 'clear') {
       setValueStore?.(name, []);

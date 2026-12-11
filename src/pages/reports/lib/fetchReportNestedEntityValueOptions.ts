@@ -27,10 +27,22 @@ import {
   fetchReportDomainEntityRecords,
   isReportDomainListEntityName,
 } from './fetchReportDomainEntityRecords';
+import { fetchUsersForReportFilter } from './fetchUsersForReportFilter';
+import { isReportPhoneFilterAttribute } from './reportFieldFilterKind';
 import type { ReportVehicleLabelMaps } from './fetchVehicleFrontDataMaps';
 import { resolveNestedEntityValueLoadKind } from './reportNestedEntityValueOptions';
 import { REPORT_REFERENCE_LIST_PAGE_SIZE } from './reportReferencePageSize';
 import type { ReportFieldDefinition } from '../types/reportApiTypes';
+
+function filterValuesBySubstring(values: Values, searchQuery: string): Values {
+  const match = Formatters.removeExtraSpaces(searchQuery ?? '').toLowerCase();
+  if (!match) return values;
+  return values.filter(
+    (option) =>
+      String(option.label).toLowerCase().includes(match) ||
+      String(option.value).toLowerCase().includes(match),
+  );
+}
 
 function buildDeviceModeValues(raw: unknown, searchQuery: string): Values {
   if (!Array.isArray(raw)) return [];
@@ -81,6 +93,20 @@ export async function fetchReportNestedEntityValueOptions(
 
   // «Алкозамок» -> «Режим»: значения только из front-data/device-mode.
   const attrLeaf = attr.includes('.') ? attr.slice(attr.lastIndexOf('.') + 1) : attr;
+
+  // «Телефон»: Users API searchQuery не матчит подстроку номера (+7 / 11 / 4) — грузим список
+  // без серверного поиска и режем по подстроке на клиенте (#10).
+  if ((ref === 'User' || ref === 'Driver') && isReportPhoneFilterAttribute(attr)) {
+    const branchId = appStore.getState().selectedBranchState?.id;
+    const users = await fetchUsersForReportFilter({
+      searchQuery: '',
+      branchId: branchId ?? undefined,
+      driversOnly: ref === 'Driver',
+    });
+    const values = buildDomainListValuesForAttribute(ref, users, attr, labelMaps, field);
+    return filterValuesBySubstring(values, searchQuery);
+  }
+
   if (ref === 'MonitoringDevice' && attrLeaf === 'mode') {
     return fetchDeviceModeOptions(searchQuery);
   }

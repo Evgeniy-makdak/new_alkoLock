@@ -24,6 +24,7 @@ import {
   isReportCoordinateField,
   isReportDateTimeField,
   isReportFreeTextField,
+  isReportPhoneFilterAttribute,
   isReportTimeOnlyField,
   isReportYearOnlyField,
 } from '@pages/reports/lib/reportFieldFilterKind';
@@ -301,6 +302,12 @@ export function ReportFieldFilterControl({
       numberParameter: filterOperationNumberParameter,
       defaultMultiple: true,
     });
+    // Телефон: один полный список + клиентский filterOptions; Users API search не подходит (#10).
+    const isPhoneValueFilter = isReportPhoneFilterAttribute(field.fieldName);
+    const domainServerFilter = !isPhoneValueFilter;
+    const domainOnInputChange = isPhoneValueFilter
+      ? undefined
+      : (next: string) => setSearchQuery(next);
     if (isReportBetweenFilterOperation(filterOperationCode, filterOperationNumberParameter)) {
       return (
         <Box className={pageStyles.reportFilterDateTimeRootRange}>
@@ -313,12 +320,12 @@ export function ReportFieldFilterControl({
             label={t('reports.dateRangeStart')}
             values={domainDisplayOptions}
             value={reportBetweenSlotValues(value, 0)}
-            serverFilter
+            serverFilter={domainServerFilter}
             isLoading={remoteLoading}
             sx={controlSx}
             slotProps={reportFilterAutocompleteSlotProps}
             commitFreeText
-            onInputChange={(next) => setSearchQuery(next)}
+            onInputChange={domainOnInputChange}
             setValueStore={(_, next) =>
               onChange(
                 commitReportBetweenFilterSlot(
@@ -344,12 +351,12 @@ export function ReportFieldFilterControl({
             label={t('reports.dateRangeEnd')}
             values={domainDisplayOptions}
             value={reportBetweenSlotValues(value, 1)}
-            serverFilter
+            serverFilter={domainServerFilter}
             isLoading={remoteLoading}
             sx={controlSx}
             slotProps={reportFilterAutocompleteSlotProps}
             commitFreeText
-            onInputChange={(next) => setSearchQuery(next)}
+            onInputChange={domainOnInputChange}
             setValueStore={(_, next) =>
               onChange(
                 commitReportBetweenFilterSlot(
@@ -376,13 +383,13 @@ export function ReportFieldFilterControl({
         label={label}
         values={domainDisplayOptions}
         value={domainMode.isSingle ? value.slice(0, 1) : value}
-        serverFilter
+        serverFilter={domainServerFilter}
         isLoading={remoteLoading}
         sx={controlSx}
         slotProps={reportFilterAutocompleteSlotProps}
         selectionOnly={isDictionarySelectFilter}
         commitFreeText={allowDomainFreeText}
-        onInputChange={(next) => setSearchQuery(next)}
+        onInputChange={domainOnInputChange}
         setValueStore={(_, next) =>
           onChange(
             domainMode.isSingle
