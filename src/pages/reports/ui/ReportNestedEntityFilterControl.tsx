@@ -355,7 +355,9 @@ export function NestedFilterValueControl({
           isLoading={valueLoadKind === 'domainList' ? remoteLoading : false}
           sx={controlSx}
           slotProps={reportFilterAutocompleteSlotProps}
-          commitFreeText
+          // Телефон — строка (+7…); Enter не коммитит набор «4» как eq.
+          selectionOnly={isPhoneValueFilter}
+          commitFreeText={!isPhoneValueFilter}
           onInputChange={domainListOnInputChange}
           setValueStore={(_, next) =>
             onChange(
@@ -386,7 +388,8 @@ export function NestedFilterValueControl({
           isLoading={valueLoadKind === 'domainList' ? remoteLoading : false}
           sx={controlSx}
           slotProps={reportFilterAutocompleteSlotProps}
-          commitFreeText
+          selectionOnly={isPhoneValueFilter}
+          commitFreeText={!isPhoneValueFilter}
           onInputChange={domainListOnInputChange}
           setValueStore={(_, next) =>
             onChange(
@@ -403,9 +406,10 @@ export function NestedFilterValueControl({
   }
 
   const forceSingle = isBooleanValueField || valueMode.isSingle;
-  // Справочники (тип/цвет ТС, режим, события, ВУ, результат заявки) — только из списка.
+  // Справочники + телефон: только пункт из списка (телефон — строка, не число).
   const allowValueFreeText =
     !isDictionarySelectFilter &&
+    !isPhoneValueFilter &&
     (!forceSingle || (!isBooleanValueField && isReportFreeTextField(fetchTarget.field)));
 
   return (
@@ -422,7 +426,7 @@ export function NestedFilterValueControl({
       isLoading={valueLoadKind === 'domainList' ? remoteLoading : false}
       sx={controlSx}
       slotProps={reportFilterAutocompleteSlotProps}
-      selectionOnly={isDictionarySelectFilter}
+      selectionOnly={isDictionarySelectFilter || isPhoneValueFilter}
       commitFreeText={allowValueFreeText}
       onInputChange={domainListOnInputChange}
       setValueStore={(_, next) =>

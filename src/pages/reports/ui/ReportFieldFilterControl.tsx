@@ -324,7 +324,9 @@ export function ReportFieldFilterControl({
             isLoading={remoteLoading}
             sx={controlSx}
             slotProps={reportFilterAutocompleteSlotProps}
-            commitFreeText
+            // Телефон — строка (+7…); Enter не должен коммитить набор «4» как eq.
+            selectionOnly={isPhoneValueFilter}
+            commitFreeText={!isPhoneValueFilter}
             onInputChange={domainOnInputChange}
             setValueStore={(_, next) =>
               onChange(
@@ -355,7 +357,8 @@ export function ReportFieldFilterControl({
             isLoading={remoteLoading}
             sx={controlSx}
             slotProps={reportFilterAutocompleteSlotProps}
-            commitFreeText
+            selectionOnly={isPhoneValueFilter}
+            commitFreeText={!isPhoneValueFilter}
             onInputChange={domainOnInputChange}
             setValueStore={(_, next) =>
               onChange(
@@ -370,8 +373,10 @@ export function ReportFieldFilterControl({
         </Box>
       );
     }
+    // Телефон: только выбор из списка (строка номера). Enter по «4» ≠ числовой eq.
     const allowDomainFreeText =
       !isDictionarySelectFilter &&
+      !isPhoneValueFilter &&
       (!domainMode.isSingle || isReportFreeTextField(field));
     return (
       <ReportSearchMultipleSelect
@@ -387,7 +392,7 @@ export function ReportFieldFilterControl({
         isLoading={remoteLoading}
         sx={controlSx}
         slotProps={reportFilterAutocompleteSlotProps}
-        selectionOnly={isDictionarySelectFilter}
+        selectionOnly={isDictionarySelectFilter || isPhoneValueFilter}
         commitFreeText={allowDomainFreeText}
         onInputChange={domainOnInputChange}
         setValueStore={(_, next) =>
