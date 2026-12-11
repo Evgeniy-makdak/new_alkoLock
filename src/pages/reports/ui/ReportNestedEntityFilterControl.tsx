@@ -302,6 +302,9 @@ export function NestedFilterValueControl({
       <ReportCoordinateFilterField
         label={t('reports.terminalValuesLabel', { parameter: segment.label })}
         value={values}
+        fieldName={segment.field.fieldName || segment.fieldPath || ''}
+        operationCode={filterOperationCode}
+        operationNumberParameter={filterOperationNumberParameter}
         onChange={onChange}
         sx={controlSx}
         overflowTooltip={compact}

@@ -23,6 +23,8 @@ type ReportTimeTextFieldProps = {
   invalid: boolean;
   errorMessage: string;
   onChange: (value: string) => void;
+  /** Опционально: blur (координаты — finalize/padding). Не влияет на time stepArrows. */
+  onBlur?: () => void;
   className?: string;
   sx?: SxProps<Theme>;
   maxLength?: number;
@@ -44,6 +46,7 @@ export function ReportTimeTextField({
   invalid,
   errorMessage,
   onChange,
+  onBlur,
   className,
   sx,
   maxLength = 5,
@@ -224,6 +227,7 @@ export function ReportTimeTextField({
             : undefined
         }
         onKeyDown={stepArrows ? handleSegmentKeyDown : undefined}
+        onBlur={onBlur}
       />
     </Tooltip>
   );

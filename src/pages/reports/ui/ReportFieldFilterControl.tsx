@@ -263,6 +263,9 @@ export function ReportFieldFilterControl({
       <ReportCoordinateFilterField
         label={label}
         value={value}
+        fieldName={field.fieldName}
+        operationCode={filterOperationCode}
+        operationNumberParameter={filterOperationNumberParameter}
         onChange={onChange}
         sx={controlSx}
         overflowTooltip={compact}
