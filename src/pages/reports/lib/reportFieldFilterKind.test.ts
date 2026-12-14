@@ -5,6 +5,7 @@ import {
   isReportFreeTextField,
   isReportPhoneFilterAttribute,
   isReportUserScalarClientFilterAttribute,
+  isReportVinFilterAttribute,
 } from './reportFieldFilterKind';
 
 function field(type: string): ReportFieldDefinition {
@@ -67,6 +68,19 @@ describe('isReportUserScalarClientFilterAttribute', () => {
     'does not treat %s as scalar client filter',
     (name) => {
       expect(isReportUserScalarClientFilterAttribute(name)).toBe(false);
+    },
+  );
+});
+
+describe('isReportVinFilterAttribute', () => {
+  it.each(['vin', 'vehicle.vin', 'VIN'])('detects VIN attribute %s', (name) => {
+    expect(isReportVinFilterAttribute(name)).toBe(true);
+  });
+
+  it.each(['registrationNumber', 'manufacturer', 'email', ''])(
+    'ignores non-VIN %s',
+    (name) => {
+      expect(isReportVinFilterAttribute(name)).toBe(false);
     },
   );
 });

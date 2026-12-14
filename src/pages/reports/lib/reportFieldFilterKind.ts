@@ -49,6 +49,14 @@ export function isReportUserScalarClientFilterAttribute(
   );
 }
 
+/**
+ * VIN в фильтре отчёта: Vehicles API searchQuery = all.match (vin.contains отключён),
+ * список значений нужно резать по подстроке самого VIN на клиенте.
+ */
+export function isReportVinFilterAttribute(fieldName: string | undefined): boolean {
+  return reportFieldAttributeLeaf(fieldName) === 'vin';
+}
+
 function coordinateFieldLeafName(fieldName: string): string {
   const lower = fieldName.toLowerCase();
   const leaf = lower.includes('.') ? lower.slice(lower.lastIndexOf('.') + 1) : lower;

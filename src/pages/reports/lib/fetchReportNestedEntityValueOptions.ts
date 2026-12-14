@@ -28,7 +28,11 @@ import {
   isReportDomainListEntityName,
 } from './fetchReportDomainEntityRecords';
 import { fetchUsersForReportFilter } from './fetchUsersForReportFilter';
-import { isReportUserScalarClientFilterAttribute } from './reportFieldFilterKind';
+import { fetchVehiclesForReportFilter } from './fetchBranchVehiclesForReport';
+import {
+  isReportUserScalarClientFilterAttribute,
+  isReportVinFilterAttribute,
+} from './reportFieldFilterKind';
 import type { ReportVehicleLabelMaps } from './fetchVehicleFrontDataMaps';
 import { resolveNestedEntityValueLoadKind } from './reportNestedEntityValueOptions';
 import { REPORT_REFERENCE_LIST_PAGE_SIZE } from './reportReferencePageSize';
@@ -105,6 +109,17 @@ export async function fetchReportNestedEntityValueOptions(
       driversOnly: ref === 'Driver',
     });
     const values = buildDomainListValuesForAttribute(ref, users, attr, labelMaps, field);
+    return filterValuesBySubstring(values, searchQuery);
+  }
+
+  // VIN: Vehicles API search = all.match (vin.contains закомментирован) — не по VIN.
+  if (ref === 'Vehicle' && isReportVinFilterAttribute(attr)) {
+    const branchId = appStore.getState().selectedBranchState?.id;
+    const vehicles = await fetchVehiclesForReportFilter({
+      searchQuery: '',
+      branchId: branchId ?? undefined,
+    });
+    const values = buildDomainListValuesForAttribute(ref, vehicles, attr, labelMaps, field);
     return filterValuesBySubstring(values, searchQuery);
   }
 
