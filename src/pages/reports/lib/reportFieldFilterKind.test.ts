@@ -1,7 +1,11 @@
 import { describe, expect, it } from '@jest/globals';
 
 import type { ReportFieldDefinition } from '../types/reportApiTypes';
-import { isReportFreeTextField, isReportPhoneFilterAttribute } from './reportFieldFilterKind';
+import {
+  isReportFreeTextField,
+  isReportPhoneFilterAttribute,
+  isReportUserScalarClientFilterAttribute,
+} from './reportFieldFilterKind';
 
 function field(type: string): ReportFieldDefinition {
   return {
@@ -43,4 +47,26 @@ describe('isReportPhoneFilterAttribute', () => {
   it.each(['email', 'fullName', 'user.email', ''])('ignores non-phone %s', (name) => {
     expect(isReportPhoneFilterAttribute(name)).toBe(false);
   });
+});
+
+describe('isReportUserScalarClientFilterAttribute', () => {
+  it.each([
+    'firstName',
+    'user.firstName',
+    'surname',
+    'middleName',
+    'user.middleName',
+    'email',
+    'user.email',
+    'phone',
+  ])('uses client substring filter for %s', (name) => {
+    expect(isReportUserScalarClientFilterAttribute(name)).toBe(true);
+  });
+
+  it.each(['fullName', 'user.fullName', 'id', 'groupMembership.group.name', ''])(
+    'does not treat %s as scalar client filter',
+    (name) => {
+      expect(isReportUserScalarClientFilterAttribute(name)).toBe(false);
+    },
+  );
 });

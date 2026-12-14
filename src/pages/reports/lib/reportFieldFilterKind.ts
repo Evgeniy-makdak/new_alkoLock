@@ -20,12 +20,33 @@ export function isReportFreeTextField(field: ReportFieldDefinition | undefined):
   );
 }
 
+function reportFieldAttributeLeaf(fieldName: string | undefined): string {
+  const name = (fieldName ?? '').trim().toLowerCase();
+  if (!name) return '';
+  return name.includes('.') ? name.slice(name.lastIndexOf('.') + 1) : name;
+}
+
 /** Телефон в фильтре отчёта — клиентская подстрока; Users API searchQuery по телефону некорректен. */
 export function isReportPhoneFilterAttribute(fieldName: string | undefined): boolean {
-  const name = (fieldName ?? '').trim().toLowerCase();
-  if (!name) return false;
-  const leaf = name.includes('.') ? name.slice(name.lastIndexOf('.') + 1) : name;
-  return leaf === 'phone';
+  return reportFieldAttributeLeaf(fieldName) === 'phone';
+}
+
+/**
+ * Скаляры User/Driver, у которых Users API searchQuery ищет по композиту
+ * (`any.match` + `any.email`), а не по выбранному полю.
+ * fullName не включаем — это отдельное составное поле.
+ */
+export function isReportUserScalarClientFilterAttribute(
+  fieldName: string | undefined,
+): boolean {
+  const leaf = reportFieldAttributeLeaf(fieldName);
+  return (
+    leaf === 'phone' ||
+    leaf === 'firstname' ||
+    leaf === 'surname' ||
+    leaf === 'middlename' ||
+    leaf === 'email'
+  );
 }
 
 function coordinateFieldLeafName(fieldName: string): string {

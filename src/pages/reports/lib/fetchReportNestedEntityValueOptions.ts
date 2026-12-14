@@ -28,7 +28,7 @@ import {
   isReportDomainListEntityName,
 } from './fetchReportDomainEntityRecords';
 import { fetchUsersForReportFilter } from './fetchUsersForReportFilter';
-import { isReportPhoneFilterAttribute } from './reportFieldFilterKind';
+import { isReportUserScalarClientFilterAttribute } from './reportFieldFilterKind';
 import type { ReportVehicleLabelMaps } from './fetchVehicleFrontDataMaps';
 import { resolveNestedEntityValueLoadKind } from './reportNestedEntityValueOptions';
 import { REPORT_REFERENCE_LIST_PAGE_SIZE } from './reportReferencePageSize';
@@ -94,9 +94,10 @@ export async function fetchReportNestedEntityValueOptions(
   // «Алкозамок» -> «Режим»: значения только из front-data/device-mode.
   const attrLeaf = attr.includes('.') ? attr.slice(attr.lastIndexOf('.') + 1) : attr;
 
-  // «Телефон»: Users API searchQuery не матчит подстроку номера (+7 / 11 / 4) — грузим список
-  // без серверного поиска и режем по подстроке на клиенте (#10).
-  if ((ref === 'User' || ref === 'Driver') && isReportPhoneFilterAttribute(attr)) {
+  // User/Driver скаляры (phone, firstName, surname, middleName, email):
+  // Users API searchQuery = any.match + any.email (композит), не выбранное поле.
+  // Грузим список без серверного поиска и режем по подстроке значения атрибута.
+  if ((ref === 'User' || ref === 'Driver') && isReportUserScalarClientFilterAttribute(attr)) {
     const branchId = appStore.getState().selectedBranchState?.id;
     const users = await fetchUsersForReportFilter({
       searchQuery: '',

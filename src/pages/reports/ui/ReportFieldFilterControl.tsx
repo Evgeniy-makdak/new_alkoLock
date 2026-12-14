@@ -25,6 +25,7 @@ import {
   isReportDateTimeField,
   isReportFreeTextField,
   isReportPhoneFilterAttribute,
+  isReportUserScalarClientFilterAttribute,
   isReportTimeOnlyField,
   isReportYearOnlyField,
 } from '@pages/reports/lib/reportFieldFilterKind';
@@ -299,10 +300,12 @@ export function ReportFieldFilterControl({
       numberParameter: filterOperationNumberParameter,
       defaultMultiple: true,
     });
-    // Телефон: один полный список + клиентский filterOptions; Users API search не подходит (#10).
+    // User-скаляры (phone / ФИО-части / email): полный список + клиентский filterOptions —
+    // Users API search ищет по композиту match+email, не по выбранному полю.
     const isPhoneValueFilter = isReportPhoneFilterAttribute(field.fieldName);
-    const domainServerFilter = !isPhoneValueFilter;
-    const domainOnInputChange = isPhoneValueFilter
+    const useClientSubstringFilter = isReportUserScalarClientFilterAttribute(field.fieldName);
+    const domainServerFilter = !useClientSubstringFilter;
+    const domainOnInputChange = useClientSubstringFilter
       ? undefined
       : (next: string) => setSearchQuery(next);
     if (isReportBetweenFilterOperation(filterOperationCode, filterOperationNumberParameter)) {

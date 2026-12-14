@@ -27,6 +27,7 @@ import {
   isReportBooleanField,
   isReportFreeTextField,
   isReportPhoneFilterAttribute,
+  isReportUserScalarClientFilterAttribute,
 } from '@pages/reports/lib/reportFieldFilterKind';
 import {
   commitReportBetweenFilterSlot,
@@ -325,11 +326,14 @@ export function NestedFilterValueControl({
     filterOperationNumberParameter,
   );
 
-  // Телефон: полный список + клиентский filterOptions; не гоняем Users API search (#10).
+  // User-скаляры (phone / ФИО-части / email): клиентский filterOptions, не Users API search.
   const isPhoneValueFilter = isReportPhoneFilterAttribute(fetchTarget.field.fieldName);
-  const domainListServerFilter = valueLoadKind === 'domainList' && !isPhoneValueFilter;
+  const useClientSubstringFilter = isReportUserScalarClientFilterAttribute(
+    fetchTarget.field.fieldName,
+  );
+  const domainListServerFilter = valueLoadKind === 'domainList' && !useClientSubstringFilter;
   const domainListOnInputChange =
-    valueLoadKind === 'domainList' && !isPhoneValueFilter
+    valueLoadKind === 'domainList' && !useClientSubstringFilter
       ? (next: string) => setSearchQuery(next)
       : undefined;
 
