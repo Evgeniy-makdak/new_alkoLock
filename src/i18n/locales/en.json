@@ -813,6 +813,7 @@
     "filterFunctionPlaceholder": "Not selected",
     "dateRangeStartDate": "Start date",
     "dateRangeEndDate": "End date",
+    "dateRangeOrderError": "Start date must be earlier than end date",
     "datePresetLast1Hour": "Last 1 hour",
     "datePresetLast24Hours": "Last 24 hours",
     "datePresetLast7Days": "Last 7 days",

@@ -9,6 +9,7 @@ import { useTheme } from '@mui/material/styles';
 import {
   combineDateAndTimeToIso,
   formatDateTimeDisplay,
+  isValidReportDateTimeBetweenRange,
   parseStoredDateTimeValue,
 } from '@pages/reports/lib/formatReportDateTimeFilterValue';
 import {
@@ -82,9 +83,23 @@ type DateTimePairProps = {
   dateLabel: string;
   storedRaw: unknown;
   onCommit: (iso: string | null) => void;
+  /** Ошибка порядка between — красная обводка + helperText под полем (как в формах). */
+  rangeInvalid?: boolean;
+  rangeErrorMessage?: string;
+  /** Календарь: не раньше / не позже связанной даты диапазона (день включительно). */
+  minDate?: Dayjs | null;
+  maxDate?: Dayjs | null;
 };
 
-function DateTimePair({ dateLabel, storedRaw, onCommit }: DateTimePairProps) {
+function DateTimePair({
+  dateLabel,
+  storedRaw,
+  onCommit,
+  rangeInvalid = false,
+  rangeErrorMessage = '',
+  minDate = null,
+  maxDate = null,
+}: DateTimePairProps) {
   const { t } = useTranslation();
   const theme = useTheme();
 
@@ -132,18 +147,41 @@ function DateTimePair({ dateLabel, storedRaw, onCommit }: DateTimePairProps) {
 
   const timeInvalid = timePart.length > 0 && !isCompleteReportTime(timePart);
 
+  const dateSlotProps = useMemo(
+    () => ({
+      ...dateFieldSlotProps,
+      textField: {
+        ...dateFieldSlotProps.textField,
+        error: rangeInvalid || undefined,
+        helperText: rangeInvalid && rangeErrorMessage ? rangeErrorMessage : undefined,
+        FormHelperTextProps: {
+          sx: {
+            mx: 0,
+            mt: 0.5,
+            fontSize: '0.75rem',
+            lineHeight: 1.25,
+            whiteSpace: 'normal',
+          },
+        },
+      },
+    }),
+    [rangeInvalid, rangeErrorMessage],
+  );
+
   return (
     <Box className={pageStyles.reportFilterDateTimePairFields}>
       <Box className={pageStyles.reportFilterDateField}>
         <InputDate
           label={dateLabel}
           value={datePart}
+          minDate={minDate ?? undefined}
+          maxDate={maxDate ?? undefined}
           onChange={(next) => {
             const date = next ?? null;
             setDatePart(date);
             commit(date, timePart);
           }}
-          slotProps={dateFieldSlotProps}
+          slotProps={dateSlotProps}
           theme={theme}
         />
       </Box>
@@ -198,6 +236,31 @@ export function ReportDateTimeFilterField({
   };
 
   if (isRange) {
+    const startRaw = value[0]?.value;
+    const endRaw = value[1]?.value;
+    const bothFilled =
+      startRaw != null &&
+      startRaw !== '' &&
+      endRaw != null &&
+      endRaw !== '';
+    const rangeInvalid =
+      bothFilled && !isValidReportDateTimeBetweenRange(startRaw, endRaw);
+    const rangeErrorMessage = rangeInvalid
+      ? t('reports.dateRangeOrderError')
+      : '';
+
+    // День включительно: один календарный день ещё допустим (порядок решает время).
+    const startDay = (() => {
+      if (startRaw == null || startRaw === '') return null;
+      const parsed = parseStoredDateTimeValue(startRaw as string | number);
+      return parsed?.date?.isValid() ? parsed.date.startOf('day') : null;
+    })();
+    const endDay = (() => {
+      if (endRaw == null || endRaw === '') return null;
+      const parsed = parseStoredDateTimeValue(endRaw as string | number);
+      return parsed?.date?.isValid() ? parsed.date.startOf('day') : null;
+    })();
+
     return (
       <Box className={pageStyles.reportFilterDateTimeRootRange}>
         <Box
@@ -218,7 +281,10 @@ export function ReportDateTimeFilterField({
         </Box>
         <DateTimePair
           dateLabel={t('reports.dateRangeStartDate')}
-          storedRaw={value[0]?.value}
+          storedRaw={startRaw}
+          rangeInvalid={rangeInvalid}
+          rangeErrorMessage={rangeErrorMessage}
+          maxDate={endDay}
           onCommit={(iso) => commitAt(0, iso)}
         />
         <Typography
@@ -229,7 +295,10 @@ export function ReportDateTimeFilterField({
         </Typography>
         <DateTimePair
           dateLabel={t('reports.dateRangeEndDate')}
-          storedRaw={value[1]?.value}
+          storedRaw={endRaw}
+          rangeInvalid={rangeInvalid}
+          rangeErrorMessage={rangeErrorMessage}
+          minDate={startDay}
           onCommit={(iso) => commitAt(1, iso)}
         />
       </Box>

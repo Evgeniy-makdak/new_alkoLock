@@ -71,6 +71,23 @@ export function toReportDateTimeFilterIso(value: unknown): string | null {
   return parsed.isValid() ? parsed.toISOString() : null;
 }
 
+/**
+ * between по дате/времени: оба момента валидны и окончание строго позже начала.
+ * Пустой слот — ещё не готово (false), без ложной ошибки порядка.
+ */
+export function isValidReportDateTimeBetweenRange(
+  startRaw: unknown,
+  endRaw: unknown,
+): boolean {
+  const startIso = toReportDateTimeFilterIso(startRaw);
+  const endIso = toReportDateTimeFilterIso(endRaw);
+  if (!startIso || !endIso) return false;
+  const start = dayjs(startIso);
+  const end = dayjs(endIso);
+  if (!start.isValid() || !end.isValid()) return false;
+  return end.isAfter(start);
+}
+
 /** Одно значение фильтра (до обёртки в values[]). */
 export function formatFilterValueForField(
   field: ReportFieldDefinition | undefined,

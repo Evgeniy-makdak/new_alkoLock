@@ -1,4 +1,5 @@
 import { findReferenceEntityFieldByAttribute } from './findReferenceEntityFieldByAttribute';
+import { isValidReportDateTimeBetweenRange } from './formatReportDateTimeFilterValue';
 import {
   isReportBetweenFilterOperation,
   isReportBetweenFilterValuesComplete,
@@ -7,6 +8,7 @@ import {
 } from './mapReportQueryOperator';
 import { stripDuplicateColumnSuffix } from './reportColumnDuplicate';
 import { resolveReportOutputPrimaryField } from './reportEntityCompositeFields';
+import { isReportDateTimeField } from './reportFieldFilterKind';
 import {
   isNestedFilterPathReadyForValueInput,
   normalizeNestedFilterPath,
@@ -120,11 +122,19 @@ export function isReportOutputRowComplete(
 
   const nestedValues = nestedState?.values ?? [];
   const scalarValues = row.filterSelections[primaryField.fieldName] ?? [];
+  const valueFieldForRange = attributeField ?? primaryField;
+  const needsDateTimeOrder =
+    needsBetweenPair && isReportDateTimeField(valueFieldForRange);
+
   const nestedValuesReady = needsBetweenPair
-    ? isReportBetweenFilterValuesComplete(nestedValues)
+    ? isReportBetweenFilterValuesComplete(nestedValues) &&
+      (!needsDateTimeOrder ||
+        isValidReportDateTimeBetweenRange(nestedValues[0]?.value, nestedValues[1]?.value))
     : nestedValues.length > 0;
   const scalarValuesReady = needsBetweenPair
-    ? isReportBetweenFilterValuesComplete(scalarValues)
+    ? isReportBetweenFilterValuesComplete(scalarValues) &&
+      (!needsDateTimeOrder ||
+        isValidReportDateTimeBetweenRange(scalarValues[0]?.value, scalarValues[1]?.value))
     : scalarValues.length > 0;
 
   const nestedTerminalReady = Boolean(

@@ -135,7 +135,8 @@ export const InputDate: FC<MyInputDateProps> = (props) => {
   const userFieldSlot = userSlotProps.field;
   const userPopperSlot = userSlotProps.popper;
   const [open, setOpen] = useState(false);
-  const minDate = minDateFlag ? dayjs().add(1, 'day') : undefined;
+  // minDateFlag (ВУ: с завтра) имеет приоритет; иначе уважаем minDate из props (диапазоны отчётов).
+  const minDate = minDateFlag ? dayjs().add(1, 'day') : pickerProps.minDate;
 
   const handleOpen = useCallback(() => {
     setOpen(true);
