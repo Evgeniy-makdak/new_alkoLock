@@ -60,16 +60,22 @@ describe('isReportUserScalarClientFilterAttribute', () => {
     'email',
     'user.email',
     'phone',
+    'licenseCode',
+    'driver.licenseCode',
   ])('uses client substring filter for %s', (name) => {
     expect(isReportUserScalarClientFilterAttribute(name)).toBe(true);
   });
 
-  it.each(['fullName', 'user.fullName', 'id', 'groupMembership.group.name', ''])(
-    'does not treat %s as scalar client filter',
-    (name) => {
-      expect(isReportUserScalarClientFilterAttribute(name)).toBe(false);
-    },
-  );
+  it.each([
+    'fullName',
+    'user.fullName',
+    'id',
+    'groupMembership.group.name',
+    'licenseClass',
+    '',
+  ])('does not treat %s as scalar client filter', (name) => {
+    expect(isReportUserScalarClientFilterAttribute(name)).toBe(false);
+  });
 });
 
 describe('isReportVinFilterAttribute', () => {

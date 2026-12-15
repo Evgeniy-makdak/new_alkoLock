@@ -35,6 +35,7 @@ export function isReportPhoneFilterAttribute(fieldName: string | undefined): boo
  * Скаляры User/Driver, у которых Users API searchQuery ищет по композиту
  * (`any.match` + `any.email`), а не по выбранному полю.
  * fullName не включаем — это отдельное составное поле.
+ * licenseCode — «Номер ВУ» (не путать с licenseClass / категории ВУ).
  */
 export function isReportUserScalarClientFilterAttribute(
   fieldName: string | undefined,
@@ -45,7 +46,8 @@ export function isReportUserScalarClientFilterAttribute(
     leaf === 'firstname' ||
     leaf === 'surname' ||
     leaf === 'middlename' ||
-    leaf === 'email'
+    leaf === 'email' ||
+    leaf === 'licensecode'
   );
 }
 

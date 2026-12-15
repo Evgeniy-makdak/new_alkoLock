@@ -98,7 +98,7 @@ export async function fetchReportNestedEntityValueOptions(
   // «Алкозамок» -> «Режим»: значения только из front-data/device-mode.
   const attrLeaf = attr.includes('.') ? attr.slice(attr.lastIndexOf('.') + 1) : attr;
 
-  // User/Driver скаляры (phone, firstName, surname, middleName, email):
+  // User/Driver скаляры (phone, ФИО-части, email, licenseCode / Номер ВУ):
   // Users API searchQuery = any.match + any.email (композит), не выбранное поле.
   // Грузим список без серверного поиска и режем по подстроке значения атрибута.
   if ((ref === 'User' || ref === 'Driver') && isReportUserScalarClientFilterAttribute(attr)) {
