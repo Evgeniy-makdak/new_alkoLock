@@ -10,6 +10,7 @@ import {
   buildNestedEntityAttributeOptions,
   recordsToEntityListValues,
   recordsToIdOnlyListValues,
+  sortReportSelectValuesByLabel,
 } from './buildNestedEntityAttributeOptions';
 import { isDomainEntityReferencePicker } from './reportDomainEntityPicker';
 import type { ReportFieldDefinition } from '../types/reportApiTypes';
@@ -63,11 +64,16 @@ export function buildDomainListValuesForAttribute(
   }
 
   if (field && isDomainEntityReferencePicker(referenceEntity.trim(), field)) {
-    return recordsToEntityListValues(referenceEntity.trim(), visibleRecords);
+    // Тот же порядок, что у скаляров (name / «Наименование») — не «как пришло с API».
+    return sortReportSelectValuesByLabel(
+      recordsToEntityListValues(referenceEntity.trim(), visibleRecords),
+    );
   }
 
   if (referenceEntity.trim() === 'VehicleBind' && isEntityIdAttribute(attr)) {
-    return recordsToEntityListValues('VehicleBind', visibleRecords);
+    return sortReportSelectValuesByLabel(
+      recordsToEntityListValues('VehicleBind', visibleRecords),
+    );
   }
 
   if (isEntityIdAttribute(attr)) {
@@ -79,15 +85,17 @@ export function buildDomainListValuesForAttribute(
   }
 
   if (ref === 'User' && attr === 'fullName') {
-    return (visibleRecords as IUser[])
-      .map((u) => {
-        const label =
-          (typeof u.fullName === 'string' && u.fullName.trim()) ||
-          Formatters.nameFormatter(u, false) ||
-          String(u.id);
-        return { value: label, label };
-      })
-      .filter((item, index, arr) => arr.findIndex((x) => x.value === item.value) === index);
+    return sortReportSelectValuesByLabel(
+      (visibleRecords as IUser[])
+        .map((u) => {
+          const label =
+            (typeof u.fullName === 'string' && u.fullName.trim()) ||
+            Formatters.nameFormatter(u, false) ||
+            String(u.id);
+          return { value: label, label };
+        })
+        .filter((item, index, arr) => arr.findIndex((x) => x.value === item.value) === index),
+    );
   }
 
   // У записей алкозамков/ТС нет поля fullName (оно есть только у User):
@@ -101,7 +109,7 @@ export function buildDomainListValuesForAttribute(
       seen.add(label);
       values.push({ value: label, label });
     }
-    return values;
+    return sortReportSelectValuesByLabel(values);
   }
 
   if (ref === 'DeviceAction') {

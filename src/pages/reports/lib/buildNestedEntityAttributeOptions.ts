@@ -33,6 +33,13 @@ import {
   readReportVehicleCarFilterValue,
 } from './reportVehicleBindLabel';
 
+/** Единая сортировка опций «Значение» в фильтрах отчёта (ru + numeric). */
+export function sortReportSelectValuesByLabel(values: Values): Values {
+  return [...values].sort((a, b) =>
+    String(a.label).localeCompare(String(b.label), 'ru', { numeric: true }),
+  );
+}
+
 const USER_GROUP_NAME_ATTR = 'groupMembership.group.name';
 
 const DRIVER_NESTED_SCALAR_ATTRS = new Set([
@@ -268,9 +275,7 @@ export function buildNestedEntityAttributeOptions(
     }
   }
 
-  return Array.from(seen.values()).sort((a, b) =>
-    String(a.label).localeCompare(String(b.label), 'ru', { numeric: true }),
-  );
+  return sortReportSelectValuesByLabel(Array.from(seen.values()));
 }
 
 /** Подписи чипов выбранных конечных значений. */
