@@ -28,11 +28,25 @@ import {
   isReportDomainListEntityName,
 } from './fetchReportDomainEntityRecords';
 import { buildReportDomainAttributeContainsQuery } from './buildReportDomainAttributeContainsQuery';
-import { isReportDomainScalarAttributeSearch } from './reportFieldFilterKind';
+import {
+  isReportDomainScalarAttributeSearch,
+  reportFieldAttributeLeaf,
+} from './reportFieldFilterKind';
 import type { ReportVehicleLabelMaps } from './fetchVehicleFrontDataMaps';
 import { resolveNestedEntityValueLoadKind } from './reportNestedEntityValueOptions';
 import { REPORT_REFERENCE_LIST_PAGE_SIZE } from './reportReferencePageSize';
 import type { ReportFieldDefinition } from '../types/reportApiTypes';
+
+/** Опции «Значение»: только подписи/значения с подстрокой поиска. */
+function filterValuesBySubstring(values: Values, searchQuery: string): Values {
+  const match = Formatters.removeExtraSpaces(searchQuery ?? '').toLowerCase();
+  if (!match) return values;
+  return values.filter(
+    (option) =>
+      String(option.label).toLowerCase().includes(match) ||
+      String(option.value).toLowerCase().includes(match),
+  );
+}
 
 function buildDeviceModeValues(raw: unknown, searchQuery: string): Values {
   if (!Array.isArray(raw)) return [];
@@ -97,7 +111,12 @@ export async function fetchReportNestedEntityValueOptions(
       searchQuery: '',
       attributeContainsQuery,
     });
-    return buildDomainListValuesForAttribute(ref, records, attr, labelMaps, field);
+    const values = buildDomainListValuesForAttribute(ref, records, attr, labelMaps, field);
+    // fullName («Пользователь»): в списке только ФИО с подстрокой (не login/email).
+    if (reportFieldAttributeLeaf(attr) === 'fullname') {
+      return filterValuesBySubstring(values, searchQuery);
+    }
+    return values;
   }
 
   if (ref === 'MonitoringDevice' && attrLeaf === 'mode') {

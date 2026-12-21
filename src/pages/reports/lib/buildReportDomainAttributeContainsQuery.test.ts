@@ -9,12 +9,12 @@ describe('buildReportDomainAttributeContainsQuery', () => {
     ).toBe('&any.serialNumber.contains=Bi');
   });
 
-  it('builds User surname / fullName (match without email)', () => {
+  it('builds User surname / fullName (ФИО only, not match/email)', () => {
     expect(buildReportDomainAttributeContainsQuery('User', 'surname', 'Ива')).toBe(
       '&any.surname.contains=%D0%98%D0%B2%D0%B0',
     );
-    expect(buildReportDomainAttributeContainsQuery('User', 'fullName', 'Ива')).toBe(
-      '&any.match.contains=%D0%98%D0%B2%D0%B0',
+    expect(buildReportDomainAttributeContainsQuery('User', 'fullName', 'test')).toBe(
+      '&any.surname.contains=test&any.firstName.contains=test&any.middleName.contains=test',
     );
   });
 

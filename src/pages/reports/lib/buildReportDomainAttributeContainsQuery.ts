@@ -19,6 +19,16 @@ export function buildReportDomainAttributeContainsQuery(
   const leaf = reportFieldAttributeLeaf(fieldName);
   if (!ref || !leaf) return null;
 
+  // «Пользователь» / fullName: только ФИО (не any.match — там login/email/…).
+  if ((ref === 'User' || ref === 'Driver') && leaf === 'fullname') {
+    const q = encodeURIComponent(match);
+    return (
+      `&any.surname.contains=${q}` +
+      `&any.firstName.contains=${q}` +
+      `&any.middleName.contains=${q}`
+    );
+  }
+
   const path = resolveAttributeContainsPath(ref, leaf);
   if (!path) return null;
 
@@ -50,8 +60,6 @@ function resolveAttributeContainsPath(
     if (leaf === 'email') return 'email';
     if (leaf === 'phone') return 'phone';
     if (leaf === 'licensecode') return 'driver.licenseCode';
-    // «Пользователь» / fullName: FIO-match без any.email (12.2).
-    if (leaf === 'fullname') return 'match';
     return null;
   }
 
