@@ -308,6 +308,7 @@ export function ReportOutputFilterRow({
         isLoading={Boolean(refEntity && tableFieldsMetadataLoading)}
         sx={selectSx}
         slotProps={reportFilterAutocompleteSlotProps}
+        overflowTooltip
         setValueStore={(_, value) => {
           const nextOperation = toValuesFromSingleSelect(value);
           const prevOperationCode = filterOperationCode;
@@ -451,6 +452,7 @@ export function ReportOutputFilterRow({
       serverFilter={false}
       sx={selectSx}
       slotProps={reportFilterAutocompleteSlotProps}
+      overflowTooltip
       blockEmptyClear
       setValueStore={(_, value) => onOutputFieldChange(toValuesFromSingleSelect(value))}
     />

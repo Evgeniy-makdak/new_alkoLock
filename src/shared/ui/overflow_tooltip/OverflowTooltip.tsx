@@ -14,7 +14,7 @@ import {
 import { Tooltip, useMediaQuery, type TooltipProps } from '@mui/material';
 
 import { MobileOverflowTextDialog } from './MobileOverflowTextDialog';
-import { findOverflowTarget, isElementOverflowing } from './overflowMeasure';
+import { findOverflowTarget, rootHasOverflowingContent } from './overflowMeasure';
 import styles from './OverflowTooltip.module.scss';
 
 function mergeRefs<T>(...refs: (Ref<T> | undefined)[]): (instance: T | null) => void {
@@ -41,11 +41,15 @@ export function OverflowTooltip({ title, children, ...tooltipProps }: OverflowTo
   const rootRef = useRef<HTMLElement | null>(null);
   const [overflows, setOverflows] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
+  /** Controlled open: иначе первый hover не показывает тултип (measure → setState асинхронно). */
+  const [tooltipOpen, setTooltipOpen] = useState(false);
 
-  const measure = useCallback(() => {
+  const measure = useCallback((): boolean => {
     const root = rootRef.current;
-    if (!root) return;
-    setOverflows(isElementOverflowing(findOverflowTarget(root)));
+    if (!root) return false;
+    const next = rootHasOverflowingContent(root);
+    setOverflows(next);
+    return next;
   }, []);
 
   useLayoutEffect(() => {
@@ -71,16 +75,25 @@ export function OverflowTooltip({ title, children, ...tooltipProps }: OverflowTo
     return () => ro.disconnect();
   }, [measure, title, children]);
 
+  const trimmedTitle = title.trim();
+
   const child = cloneElement(children, {
     ref: mergeRefs(rootRef, (children as ReactElement & { ref?: Ref<HTMLElement> }).ref),
     onMouseEnter: (event: MouseEvent) => {
-      measure();
+      const next = measure();
+      if (!isMobile && next && trimmedTitle) {
+        setTooltipOpen(true);
+      }
       const prev = (children.props as { onMouseEnter?: (e: MouseEvent) => void }).onMouseEnter;
+      prev?.(event);
+    },
+    onMouseLeave: (event: MouseEvent) => {
+      setTooltipOpen(false);
+      const prev = (children.props as { onMouseLeave?: (e: MouseEvent) => void }).onMouseLeave;
       prev?.(event);
     },
   });
 
-  const trimmedTitle = title.trim();
   const canExpand = overflows && Boolean(trimmedTitle);
 
   const openDialog = (event: MouseEvent | KeyboardEvent) => {
@@ -118,8 +131,12 @@ export function OverflowTooltip({ title, children, ...tooltipProps }: OverflowTo
       arrow
       placement="top"
       {...tooltipProps}
-      title={canExpand ? trimmedTitle : ''}
-      disableHoverListener={!canExpand}>
+      open={tooltipOpen && Boolean(trimmedTitle)}
+      onClose={() => setTooltipOpen(false)}
+      title={trimmedTitle}
+      disableHoverListener
+      disableFocusListener
+      disableTouchListener>
       {child}
     </Tooltip>
   );

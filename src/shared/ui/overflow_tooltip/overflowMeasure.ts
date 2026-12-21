@@ -1,3 +1,33 @@
+let measureCanvas: HTMLCanvasElement | null = null;
+
+function getMeasureCanvas(): HTMLCanvasElement {
+  if (!measureCanvas) measureCanvas = document.createElement('canvas');
+  return measureCanvas;
+}
+
+/** Ширина текста при nowrap (для MUI InputLabel, где scrollWidth часто врёт). */
+function measureNowrapTextWidth(text: string, style: CSSStyleDeclaration): number {
+  const ctx = getMeasureCanvas().getContext('2d');
+  if (!ctx) return 0;
+  ctx.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`.trim();
+  return ctx.measureText(text).width;
+}
+
+function readScaleX(transform: string): number {
+  if (!transform || transform === 'none') return 1;
+  const matrix = transform.match(/matrix\(([^)]+)\)/);
+  if (matrix) {
+    const a = Number(matrix[1].split(',')[0]);
+    return Number.isFinite(a) && a !== 0 ? Math.abs(a) : 1;
+  }
+  const matrix3d = transform.match(/matrix3d\(([^)]+)\)/);
+  if (matrix3d) {
+    const a = Number(matrix3d[1].split(',')[0]);
+    return Number.isFinite(a) && a !== 0 ? Math.abs(a) : 1;
+  }
+  return 1;
+}
+
 export function findOverflowTarget(root: HTMLElement): HTMLElement {
   if (root.dataset.reportCellEllipsis === 'true') {
     return root;
@@ -42,5 +72,57 @@ export function findOverflowTarget(root: HTMLElement): HTMLElement {
 }
 
 export function isElementOverflowing(el: HTMLElement): boolean {
-  return el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1;
+  if (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1) {
+    return true;
+  }
+
+  const inputValue =
+    el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement
+      ? el.value.trim()
+      : '';
+  const text = inputValue || (el.textContent ?? '').trim();
+  if (!text) return false;
+
+  const style = window.getComputedStyle(el);
+  const boxWidth = el.getBoundingClientRect().width;
+  if (boxWidth <= 0) return false;
+
+  // MUI InputLabel + text-overflow:ellipsis: scrollWidth часто == clientWidth,
+  // хотя визуально текст обрезан. Сравниваем ширину строки с боксом (учёт scale shrink).
+  const fullWidth = measureNowrapTextWidth(text, style);
+  if (fullWidth <= 0) return false;
+
+  const scaleX = readScaleX(style.transform);
+  return fullWidth * scaleX > boxWidth + 1;
+}
+
+/** Есть ли в корне обрезанный лейбл/инпут/чип (для OverflowTooltip). */
+export function rootHasOverflowingContent(root: HTMLElement): boolean {
+  if (root.dataset.reportCellEllipsis === 'true') {
+    return isElementOverflowing(root);
+  }
+
+  const selectors = [
+    '.MuiInputLabel-root',
+    '.MuiChip-label',
+    '.MuiInputBase-input',
+    '.MuiAutocomplete-input',
+    '.MuiDataGrid-cellContent',
+    '.MuiListItemText-primary',
+  ];
+
+  for (const selector of selectors) {
+    const nodes = root.querySelectorAll<HTMLElement>(selector);
+    for (const el of nodes) {
+      const inputValue =
+        el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement
+          ? el.value.trim()
+          : '';
+      if ((inputValue || el.textContent?.trim()) && isElementOverflowing(el)) {
+        return true;
+      }
+    }
+  }
+
+  return isElementOverflowing(findOverflowTarget(root));
 }

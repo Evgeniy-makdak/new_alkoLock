@@ -421,6 +421,7 @@ export function NestedFilterValueControl({
       isLoading={valueLoadKind === 'domainList' ? remoteLoading : false}
       sx={controlSx}
       slotProps={reportFilterAutocompleteSlotProps}
+      overflowTooltip
       selectionOnly={isDictionarySelectFilter}
       commitFreeText={allowValueFreeText}
       onInputChange={domainListOnInputChange}
