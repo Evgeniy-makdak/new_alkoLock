@@ -275,7 +275,13 @@ export function buildNestedEntityAttributeOptions(
     }
   }
 
-  return sortReportSelectValuesByLabel(Array.from(seen.values()));
+  const values = Array.from(seen.values());
+  // Алкозамок: порядок как в content API (sort=name с бэка), без localeCompare.
+  // Иначе «Наименование» и «Алкозамок» расходятся при одном и том же ответе.
+  if ((referenceEntity ?? '').trim() === 'MonitoringDevice') {
+    return values;
+  }
+  return sortReportSelectValuesByLabel(values);
 }
 
 /** Подписи чипов выбранных конечных значений. */

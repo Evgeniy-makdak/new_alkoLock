@@ -10,7 +10,6 @@ import {
   buildNestedEntityAttributeOptions,
   recordsToEntityListValues,
   recordsToIdOnlyListValues,
-  sortReportSelectValuesByLabel,
 } from './buildNestedEntityAttributeOptions';
 import { isDomainEntityReferencePicker } from './reportDomainEntityPicker';
 import type { ReportFieldDefinition } from '../types/reportApiTypes';
@@ -64,16 +63,12 @@ export function buildDomainListValuesForAttribute(
   }
 
   if (field && isDomainEntityReferencePicker(referenceEntity.trim(), field)) {
-    // Тот же порядок, что у скаляров (name / «Наименование») — не «как пришло с API».
-    return sortReportSelectValuesByLabel(
-      recordsToEntityListValues(referenceEntity.trim(), visibleRecords),
-    );
+    // Порядок как в content API (sort с бэка), без клиентского localeCompare.
+    return recordsToEntityListValues(referenceEntity.trim(), visibleRecords);
   }
 
   if (referenceEntity.trim() === 'VehicleBind' && isEntityIdAttribute(attr)) {
-    return sortReportSelectValuesByLabel(
-      recordsToEntityListValues('VehicleBind', visibleRecords),
-    );
+    return recordsToEntityListValues('VehicleBind', visibleRecords);
   }
 
   if (isEntityIdAttribute(attr)) {
@@ -85,21 +80,20 @@ export function buildDomainListValuesForAttribute(
   }
 
   if (ref === 'User' && attr === 'fullName') {
-    return sortReportSelectValuesByLabel(
-      (visibleRecords as IUser[])
-        .map((u) => {
-          const label =
-            (typeof u.fullName === 'string' && u.fullName.trim()) ||
-            Formatters.nameFormatter(u, false) ||
-            String(u.id);
-          return { value: label, label };
-        })
-        .filter((item, index, arr) => arr.findIndex((x) => x.value === item.value) === index),
-    );
+    return (visibleRecords as IUser[])
+      .map((u) => {
+        const label =
+          (typeof u.fullName === 'string' && u.fullName.trim()) ||
+          Formatters.nameFormatter(u, false) ||
+          String(u.id);
+        return { value: label, label };
+      })
+      .filter((item, index, arr) => arr.findIndex((x) => x.value === item.value) === index);
   }
 
   // У записей алкозамков/ТС нет поля fullName (оно есть только у User):
   // это вычисляемая подпись. value = label — фильтр по *_fullName идёт строкой.
+  // Порядок = порядок content с бэка (как у entity picker «Алкозамок»).
   if (attr === 'fullName' && (ref === 'MonitoringDevice' || ref === 'Vehicle')) {
     const seen = new Set<string>();
     const values: Values = [];
@@ -109,7 +103,7 @@ export function buildDomainListValuesForAttribute(
       seen.add(label);
       values.push({ value: label, label });
     }
-    return sortReportSelectValuesByLabel(values);
+    return values;
   }
 
   if (ref === 'DeviceAction') {
