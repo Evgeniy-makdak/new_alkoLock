@@ -448,13 +448,12 @@
 
 /* Ширина по контенту; flex-wrap на .modalFilterRow переносит на следующую строку.
    min-width конкретного контрола задаёт ReportSearchMultipleSelect по длине лейбла.
-   max-width не ограничиваем: названия значений в «Группировках/Фильтрации/Сортировке»
-   должны входить целиком без сокращения. */
+   При flex-shrink длинный текст обрезается с ellipsis; полный — в OverflowTooltip. */
 %modalFilterFieldWidth {
   flex: 0 1 auto !important;
   width: fit-content !important;
   min-width: 200px !important;
-  max-width: none !important;
+  max-width: 100% !important;
   box-sizing: border-box;
 }
 

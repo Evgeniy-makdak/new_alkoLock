@@ -62,6 +62,11 @@ export function resolveReportDomainListEntityForFieldPath(
 export type FetchReportDomainEntityRecordsParams = {
   entityName: string;
   searchQuery?: string;
+  /**
+   * Только фильтры отчётов: уже готовый `&any.<field>.contains=…`.
+   * Если задан — композитный `searchQuery` (match) не отправляется.
+   */
+  attributeContainsQuery?: string | null;
   branchIds?: Array<number | string | null | undefined>;
   signal?: AbortSignal;
   /** По умолчанию одна страница size=25 (как в URL из ТЗ). */
@@ -99,7 +104,11 @@ export async function fetchReportDomainEntityRecords(
   const entityName = (params.entityName ?? '').trim();
   if (!isReportDomainListEntityName(entityName) && entityName !== 'Driver') return [];
 
-  const match = Formatters.removeExtraSpaces(params.searchQuery ?? '');
+  const attributeQuery = (params.attributeContainsQuery ?? '').trim();
+  // Поле-специфичный contains: не смешивать с композитным searchQuery/match.
+  const match = attributeQuery
+    ? ''
+    : Formatters.removeExtraSpaces(params.searchQuery ?? '');
   const page = params.page ?? 0;
   const limit = params.limit ?? REPORT_REFERENCE_LIST_PAGE_SIZE;
   const branchId = resolveBranchId(params.branchIds);
@@ -114,7 +123,7 @@ export async function fetchReportDomainEntityRecords(
           limit,
           searchQuery: match,
           filterOptions: branchFilter,
-          query: '&all.isActive.in=true',
+          query: `&all.isActive.in=true${attributeQuery}`,
         },
         axiosConfig,
       );
@@ -129,6 +138,7 @@ export async function fetchReportDomainEntityRecords(
         limit,
         searchQuery: match,
         filterOptions: branchFilter,
+        ...(attributeQuery ? { query: attributeQuery } : {}),
       });
       if (res.isError) {
         throw new Error(res.message || res.detail || 'vehicles request failed');
@@ -143,7 +153,7 @@ export async function fetchReportDomainEntityRecords(
           page,
           limit,
           searchQuery: match,
-          query: '&all.isActive.in=true&all.id.notIn=2',
+          query: `&all.isActive.in=true&all.id.notIn=2${attributeQuery}`,
           filterOptions: {
             ...branchFilter,
             ...(entityName === 'Driver' ? { driverSpecified: true } : {}),
@@ -163,7 +173,7 @@ export async function fetchReportDomainEntityRecords(
         limit,
         searchQuery: match,
         filterOptions: branchFilter,
-        query: '&all.isActive.in=true&all.id.notIn=3',
+        query: `&all.isActive.in=true&all.id.notIn=3${attributeQuery}`,
       });
       if (res.isError) {
         throw new Error(res.message || res.detail || 'monitoring-devices request failed');

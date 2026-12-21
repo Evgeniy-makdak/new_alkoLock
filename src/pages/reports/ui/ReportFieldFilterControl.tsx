@@ -25,8 +25,6 @@ import {
   isReportDateTimeField,
   isReportFreeTextField,
   isReportPhoneFilterAttribute,
-  isReportUserScalarClientFilterAttribute,
-  isReportVinFilterAttribute,
   isReportTimeOnlyField,
   isReportYearOnlyField,
 } from '@pages/reports/lib/reportFieldFilterKind';
@@ -301,16 +299,10 @@ export function ReportFieldFilterControl({
       numberParameter: filterOperationNumberParameter,
       defaultMultiple: true,
     });
-    // User-скаляры / VIN: полный список + клиентский filterOptions
-    // (API search — композитный match, не выбранное поле / не vin.contains).
+    // Поиск значений — на бэке (в т.ч. скаляры композитов: any.<field>.contains).
     const isPhoneValueFilter = isReportPhoneFilterAttribute(field.fieldName);
-    const useClientSubstringFilter =
-      isReportUserScalarClientFilterAttribute(field.fieldName) ||
-      isReportVinFilterAttribute(field.fieldName);
-    const domainServerFilter = !useClientSubstringFilter;
-    const domainOnInputChange = useClientSubstringFilter
-      ? undefined
-      : (next: string) => setSearchQuery(next);
+    const domainServerFilter = true;
+    const domainOnInputChange = (next: string) => setSearchQuery(next);
     if (isReportBetweenFilterOperation(filterOperationCode, filterOperationNumberParameter)) {
       return (
         <Box className={pageStyles.reportFilterDateTimeRootRange}>

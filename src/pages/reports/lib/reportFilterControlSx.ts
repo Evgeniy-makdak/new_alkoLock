@@ -60,10 +60,13 @@ export const reportFilterModalControlSx: SxProps<Theme> = {
     maxWidth: 'calc(100% - 24px)',
   },
   // Без field-sizing: content — иначе высота input сжимается и значение «съезжает».
-  // Названия значений в блоках «Группировки/Фильтрация/Сортировки» не сокращаем: без ellipsis.
+  // При нехватке ширины (flex-shrink) — ellipsis; полный текст — OverflowTooltip.
   '& .MuiInputBase-input': {
     width: 'auto',
     minWidth: '12ch',
+    maxWidth: '100%',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
   },
   // Чипы выбранных значений — по тексту, без «te…» при свободной ширине поля.

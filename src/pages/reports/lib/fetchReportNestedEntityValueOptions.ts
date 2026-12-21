@@ -27,26 +27,12 @@ import {
   fetchReportDomainEntityRecords,
   isReportDomainListEntityName,
 } from './fetchReportDomainEntityRecords';
-import { fetchUsersForReportFilter } from './fetchUsersForReportFilter';
-import { fetchVehiclesForReportFilter } from './fetchBranchVehiclesForReport';
-import {
-  isReportUserScalarClientFilterAttribute,
-  isReportVinFilterAttribute,
-} from './reportFieldFilterKind';
+import { buildReportDomainAttributeContainsQuery } from './buildReportDomainAttributeContainsQuery';
+import { isReportDomainScalarAttributeSearch } from './reportFieldFilterKind';
 import type { ReportVehicleLabelMaps } from './fetchVehicleFrontDataMaps';
 import { resolveNestedEntityValueLoadKind } from './reportNestedEntityValueOptions';
 import { REPORT_REFERENCE_LIST_PAGE_SIZE } from './reportReferencePageSize';
 import type { ReportFieldDefinition } from '../types/reportApiTypes';
-
-function filterValuesBySubstring(values: Values, searchQuery: string): Values {
-  const match = Formatters.removeExtraSpaces(searchQuery ?? '').toLowerCase();
-  if (!match) return values;
-  return values.filter(
-    (option) =>
-      String(option.label).toLowerCase().includes(match) ||
-      String(option.value).toLowerCase().includes(match),
-  );
-}
 
 function buildDeviceModeValues(raw: unknown, searchQuery: string): Values {
   if (!Array.isArray(raw)) return [];
@@ -98,29 +84,20 @@ export async function fetchReportNestedEntityValueOptions(
   // «Алкозамок» -> «Режим»: значения только из front-data/device-mode.
   const attrLeaf = attr.includes('.') ? attr.slice(attr.lastIndexOf('.') + 1) : attr;
 
-  // User/Driver скаляры (phone, ФИО-части, email, licenseCode / Номер ВУ):
-  // Users API searchQuery = any.match + any.email (композит), не выбранное поле.
-  // Грузим список без серверного поиска и режем по подстроке значения атрибута.
-  if ((ref === 'User' || ref === 'Driver') && isReportUserScalarClientFilterAttribute(attr)) {
-    const branchId = appStore.getState().selectedBranchState?.id;
-    const users = await fetchUsersForReportFilter({
+  // Скаляры композитов (User/ТС/Алкозамок): серверный any.<field>.contains,
+  // без композитного searchQuery (any.match / all.match + email / vehicle / …).
+  if (isReportDomainScalarAttributeSearch(ref, attr)) {
+    const attributeContainsQuery = buildReportDomainAttributeContainsQuery(
+      ref,
+      attr,
+      searchQuery,
+    );
+    const records = await fetchReportDomainEntityRecords({
+      entityName: ref,
       searchQuery: '',
-      branchId: branchId ?? undefined,
-      driversOnly: ref === 'Driver',
+      attributeContainsQuery,
     });
-    const values = buildDomainListValuesForAttribute(ref, users, attr, labelMaps, field);
-    return filterValuesBySubstring(values, searchQuery);
-  }
-
-  // VIN: Vehicles API search = all.match (vin.contains закомментирован) — не по VIN.
-  if (ref === 'Vehicle' && isReportVinFilterAttribute(attr)) {
-    const branchId = appStore.getState().selectedBranchState?.id;
-    const vehicles = await fetchVehiclesForReportFilter({
-      searchQuery: '',
-      branchId: branchId ?? undefined,
-    });
-    const values = buildDomainListValuesForAttribute(ref, vehicles, attr, labelMaps, field);
-    return filterValuesBySubstring(values, searchQuery);
+    return buildDomainListValuesForAttribute(ref, records, attr, labelMaps, field);
   }
 
   if (ref === 'MonitoringDevice' && attrLeaf === 'mode') {

@@ -2,9 +2,12 @@ import { describe, expect, it } from '@jest/globals';
 
 import type { ReportFieldDefinition } from '../types/reportApiTypes';
 import {
+  isReportDomainScalarAttributeSearch,
   isReportFreeTextField,
+  isReportMonitoringDeviceScalarAttributeSearch,
   isReportPhoneFilterAttribute,
-  isReportUserScalarClientFilterAttribute,
+  isReportUserScalarAttributeSearch,
+  isReportVehicleScalarAttributeSearch,
   isReportVinFilterAttribute,
 } from './reportFieldFilterKind';
 
@@ -50,7 +53,7 @@ describe('isReportPhoneFilterAttribute', () => {
   });
 });
 
-describe('isReportUserScalarClientFilterAttribute', () => {
+describe('isReportUserScalarAttributeSearch', () => {
   it.each([
     'firstName',
     'user.firstName',
@@ -62,20 +65,18 @@ describe('isReportUserScalarClientFilterAttribute', () => {
     'phone',
     'licenseCode',
     'driver.licenseCode',
-  ])('uses client substring filter for %s', (name) => {
-    expect(isReportUserScalarClientFilterAttribute(name)).toBe(true);
-  });
-
-  it.each([
     'fullName',
     'user.fullName',
-    'id',
-    'groupMembership.group.name',
-    'licenseClass',
-    '',
-  ])('does not treat %s as scalar client filter', (name) => {
-    expect(isReportUserScalarClientFilterAttribute(name)).toBe(false);
+  ])('uses attribute contains search for %s', (name) => {
+    expect(isReportUserScalarAttributeSearch(name)).toBe(true);
   });
+
+  it.each(['id', 'groupMembership.group.name', 'licenseClass', ''])(
+    'does not treat %s as attribute search',
+    (name) => {
+      expect(isReportUserScalarAttributeSearch(name)).toBe(false);
+    },
+  );
 });
 
 describe('isReportVinFilterAttribute', () => {
@@ -89,4 +90,40 @@ describe('isReportVinFilterAttribute', () => {
       expect(isReportVinFilterAttribute(name)).toBe(false);
     },
   );
+});
+
+describe('isReportVehicleScalarAttributeSearch', () => {
+  it.each(['vin', 'manufacturer', 'model', 'registrationNumber', 'vehicle.model'])(
+    'uses attribute contains for %s',
+    (name) => {
+      expect(isReportVehicleScalarAttributeSearch(name)).toBe(true);
+    },
+  );
+
+  it.each(['color', 'type', 'id', ''])('ignores %s', (name) => {
+    expect(isReportVehicleScalarAttributeSearch(name)).toBe(false);
+  });
+});
+
+describe('isReportMonitoringDeviceScalarAttributeSearch', () => {
+  it.each(['serialNumber', 'device.serialNumber', 'name', 'monitoringDevice.name'])(
+    'uses attribute contains for %s',
+    (name) => {
+      expect(isReportMonitoringDeviceScalarAttributeSearch(name)).toBe(true);
+    },
+  );
+
+  it.each(['mode', 'id', ''])('ignores %s', (name) => {
+    expect(isReportMonitoringDeviceScalarAttributeSearch(name)).toBe(false);
+  });
+});
+
+describe('isReportDomainScalarAttributeSearch', () => {
+  it('routes by reference entity', () => {
+    expect(isReportDomainScalarAttributeSearch('MonitoringDevice', 'serialNumber')).toBe(true);
+    expect(isReportDomainScalarAttributeSearch('Vehicle', 'manufacturer')).toBe(true);
+    expect(isReportDomainScalarAttributeSearch('User', 'fullName')).toBe(true);
+    expect(isReportDomainScalarAttributeSearch('MonitoringDevice', 'mode')).toBe(false);
+    expect(isReportDomainScalarAttributeSearch('DeviceEvent', 'serialNumber')).toBe(false);
+  });
 });
