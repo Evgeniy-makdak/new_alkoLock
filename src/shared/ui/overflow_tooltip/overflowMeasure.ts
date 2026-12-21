@@ -111,9 +111,10 @@ export function rootHasOverflowingContent(root: HTMLElement): boolean {
     '.MuiListItemText-primary',
   ];
 
-  for (const selector of selectors) {
-    const nodes = root.querySelectorAll<HTMLElement>(selector);
-    for (const el of nodes) {
+  for (let s = 0; s < selectors.length; s += 1) {
+    const nodes = root.querySelectorAll<HTMLElement>(selectors[s]);
+    for (let i = 0; i < nodes.length; i += 1) {
+      const el = nodes[i];
       const inputValue =
         el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement
           ? el.value.trim()
