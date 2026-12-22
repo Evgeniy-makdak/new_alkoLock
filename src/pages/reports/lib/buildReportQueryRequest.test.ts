@@ -1,7 +1,12 @@
 import { describe, expect, it, jest } from '@jest/globals';
 
-import type { ReportEntityMetadata, ReportFieldDefinition } from '../types/reportApiTypes';
+import type {
+  ReportEntityMetadata,
+  ReportFieldDefinition,
+  ReportOutputRow,
+} from '../types/reportApiTypes';
 import { buildReportQueryRequest } from './buildReportQueryRequest';
+import { reportOutputOperationKey } from './reportOutputFilterKeys';
 
 jest.mock('./deviceActionReportOptions', () => ({
   formatDeviceNameSerialLabel: () => '',
@@ -11,7 +16,11 @@ jest.mock('./eventsForFrontReportOptions', () => ({
   resolveEventsForFrontLevelFilterApiFieldName: (fieldName: string) => fieldName,
 }));
 
-function field(fieldName: string, label: string): ReportFieldDefinition {
+function field(
+  fieldName: string,
+  label: string,
+  extra: Partial<ReportFieldDefinition> = {},
+): ReportFieldDefinition {
   return {
     fieldName,
     label,
@@ -24,6 +33,7 @@ function field(fieldName: string, label: string): ReportFieldDefinition {
     aggregation: null,
     availableOperations: [],
     availableFunctions: [],
+    ...extra,
   };
 }
 
@@ -144,4 +154,153 @@ describe('buildReportQueryRequest', () => {
       },
     ]);
   });
+
+  it('does not change user filter grouping when implicit branch is absent', () => {
+    const metadata: ReportEntityMetadata = {
+      entityName: 'DeviceEvent',
+      label: 'Отчёт о событиях',
+      fields: [field('code', 'Код'), field('name', 'Имя')],
+    };
+    const request = buildReportQueryRequest({
+      metadata,
+      outputRows: [
+        outputRow('primary', 'code', 'x'),
+        outputRow('row-2', 'name', 'y'),
+      ],
+      logicOperator: 'or',
+      fallbackReportTableFields: [{ value: 'code', label: 'Код' }],
+    });
+    expect(request.filters).toEqual([
+      { fieldName: 'code', operator: 'eq', values: ['x'], group: 1 },
+      { fieldName: 'name', operator: 'eq', values: ['y'], group: 1 },
+    ]);
+    expect(request.logicConnects).toEqual([{ groupNumber: 1, logicOperator: 'or' }]);
+  });
+
+  it('ANDs implicit branch.id with the first user filter', () => {
+    const metadata: ReportEntityMetadata = {
+      entityName: 'DeviceEvent',
+      label: 'Отчёт о событиях',
+      fields: [
+        field('code', 'Код'),
+        field('branch.id', 'Филиал', { visible: false, type: 'INTEGER' }),
+      ],
+    };
+    const request = buildReportQueryRequest({
+      metadata,
+      outputRows: [outputRow('primary', 'code', 'x')],
+      fallbackReportTableFields: [{ value: 'code', label: 'Код' }],
+      branchId: 20,
+    });
+    expect(request.filters).toEqual([
+      { fieldName: 'branch.id', operator: 'in', values: [20], group: 1 },
+      { fieldName: 'code', operator: 'eq', values: ['x'], group: 1 },
+    ]);
+    expect(request.logicConnects).toEqual([{ groupNumber: 1, logicOperator: 'and' }]);
+  });
+
+  it('keeps user OR between remaining filters and ANDs the implicit branch', () => {
+    const metadata: ReportEntityMetadata = {
+      entityName: 'DeviceEvent',
+      label: 'Отчёт о событиях',
+      fields: [
+        field('code', 'Код'),
+        field('name', 'Имя'),
+        field('branch.id', 'Филиал', { visible: false, type: 'INTEGER' }),
+      ],
+    };
+    const request = buildReportQueryRequest({
+      metadata,
+      outputRows: [
+        outputRow('primary', 'code', 'x'),
+        outputRow('row-2', 'name', 'y'),
+      ],
+      logicOperator: 'or',
+      fallbackReportTableFields: [{ value: 'code', label: 'Код' }],
+      branchId: 20,
+    });
+    expect(request.filters).toEqual([
+      { fieldName: 'branch.id', operator: 'in', values: [20], group: 1 },
+      { fieldName: 'code', operator: 'eq', values: ['x'], group: 2 },
+      { fieldName: 'name', operator: 'eq', values: ['y'], group: 2 },
+    ]);
+    expect(request.logicConnects).toEqual([
+      { groupNumber: 1, logicOperator: 'and' },
+      { groupNumber: 2, logicOperator: 'or' },
+    ]);
+  });
+
+  it('keeps user AND between remaining filters', () => {
+    const metadata: ReportEntityMetadata = {
+      entityName: 'DeviceEvent',
+      label: 'Отчёт о событиях',
+      fields: [
+        field('code', 'Код'),
+        field('name', 'Имя'),
+        field('branch.id', 'Филиал', { visible: false, type: 'INTEGER' }),
+      ],
+    };
+    const request = buildReportQueryRequest({
+      metadata,
+      outputRows: [
+        outputRow('primary', 'code', 'x'),
+        outputRow('row-2', 'name', 'y'),
+      ],
+      logicOperator: 'and',
+      fallbackReportTableFields: [{ value: 'code', label: 'Код' }],
+      branchId: 20,
+    });
+    expect(request.logicConnects).toEqual([
+      { groupNumber: 1, logicOperator: 'and' },
+      { groupNumber: 2, logicOperator: 'and' },
+    ]);
+  });
+
+  it('keeps pair grouping of three user filters after ANDing the branch', () => {
+    const metadata: ReportEntityMetadata = {
+      entityName: 'DeviceEvent',
+      label: 'Отчёт о событиях',
+      fields: [
+        field('code', 'Код'),
+        field('name', 'Имя'),
+        field('status', 'Статус'),
+        field('branch.id', 'Филиал', { visible: false, type: 'INTEGER' }),
+      ],
+    };
+    const request = buildReportQueryRequest({
+      metadata,
+      outputRows: [
+        outputRow('primary', 'code', 'x'),
+        outputRow('row-2', 'name', 'y'),
+        outputRow('row-3', 'status', 'z'),
+      ],
+      logicOperator: 'or',
+      fallbackReportTableFields: [{ value: 'code', label: 'Код' }],
+      branchId: 20,
+    });
+    expect(request.filters).toEqual([
+      { fieldName: 'branch.id', operator: 'in', values: [20], group: 1 },
+      { fieldName: 'code', operator: 'eq', values: ['x'], group: 2 },
+      { fieldName: 'name', operator: 'eq', values: ['y'], group: 2 },
+      { fieldName: 'status', operator: 'eq', values: ['z'], group: 3 },
+    ]);
+    expect(request.logicConnects).toEqual([
+      { groupNumber: 1, logicOperator: 'and' },
+      { groupNumber: 2, logicOperator: 'or' },
+      { groupNumber: 3, logicOperator: 'or' },
+    ]);
+  });
 });
+
+function outputRow(id: string, fieldName: string, value: string): ReportOutputRow {
+  return {
+    id,
+    selectedOutputFields: [{ value: fieldName, label: fieldName }],
+    reportTableFields: [{ value: fieldName, label: fieldName }],
+    filterSelections: {
+      [fieldName]: [{ value, label: value }],
+      [reportOutputOperationKey(id)]: [{ value: 'eq', label: 'eq' }],
+    },
+    nestedEntityFilterByField: {},
+  };
+}

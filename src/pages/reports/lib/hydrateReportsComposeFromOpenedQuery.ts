@@ -1,5 +1,6 @@
 import { normalizeDuplicateColumnKeys } from './reportColumnDuplicate';
 import { restoreReportComposeFiltersFromQuery } from './restoreReportComposeFiltersFromQuery';
+import { restoreReportComposeFilterLogicOperator } from './reportImplicitBranchFilter';
 import { restoreReportComposeTableFieldsFromQuery } from './restoreReportComposeTableFields';
 import {
   buildRestoredTableFieldDateTimeFormatByPath,
@@ -83,7 +84,11 @@ export async function hydrateReportsComposeFromOpenedQuery(
   // Без фильтров — [] как в обычном compose (не пустая незаполненная карточка).
   reportsStore.setState({
     outputRows,
-    logicOperator: args.body.logicConnects?.[0]?.logicOperator === 'and' ? 'and' : 'or',
+    logicOperator: restoreReportComposeFilterLogicOperator(
+      args.body,
+      meta,
+      reportsStore.getState().referenceEntityMetadataByName,
+    ),
   });
   if (outputRows[0] && tableFields.length) {
     reportsStore.getState().setOutputRowReportTableFields(outputRows[0].id, tableFields);

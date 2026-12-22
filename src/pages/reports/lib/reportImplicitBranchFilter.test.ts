@@ -3,9 +3,12 @@ import { describe, expect, it, jest } from '@jest/globals';
 import type { ReportEntityMetadata, ReportFieldDefinition } from '../types/reportApiTypes';
 import {
   appendReportImplicitBranchFilters,
+  applyReportImplicitBranchFilters,
   buildReportImplicitBranchFilters,
+  combineReportImplicitBranchFiltersWithAnd,
   isReportImplicitBranchQueryFilter,
   isReportMetadataFieldVisible,
+  restoreReportComposeFilterLogicOperator,
 } from './reportImplicitBranchFilter';
 
 function field(
@@ -315,5 +318,89 @@ describe('reportImplicitBranchFilter', () => {
     expect(buildReportImplicitBranchFilters(root, 20, nested)).toEqual([
       { fieldName: 'branch.id', operator: 'in', values: [20] },
     ]);
+  });
+
+  it('ANDs implicit branch with a single user filter in the same group', () => {
+    const next = applyReportImplicitBranchFilters(
+      {
+        selectedFields: [{ fieldName: 'timestamp', label: 'Дата' }],
+        filters: [{ fieldName: 'timestamp', operator: 'eq', values: ['x'], group: 1 }],
+      },
+      metadata,
+      20,
+    );
+    expect(next.filters).toEqual([
+      { fieldName: 'branch.id', operator: 'in', values: [20], group: 1 },
+      { fieldName: 'timestamp', operator: 'eq', values: ['x'], group: 1 },
+    ]);
+    expect(next.logicConnects).toEqual([{ groupNumber: 1, logicOperator: 'and' }]);
+  });
+
+  it('keeps user AND/OR and always ANDs branch with the user expression', () => {
+    const next = combineReportImplicitBranchFiltersWithAnd(
+      {
+        selectedFields: [],
+        filters: [
+          { fieldName: 'timestamp', operator: 'eq', values: ['x'], group: 1 },
+          { fieldName: 'name', operator: 'eq', values: ['y'], group: 1 },
+          { fieldName: 'branch.id', operator: 'in', values: [20] },
+        ],
+        logicConnects: [{ groupNumber: 1, logicOperator: 'or' }],
+      },
+      metadata,
+    );
+    expect(next.filters).toEqual([
+      { fieldName: 'branch.id', operator: 'in', values: [20], group: 1 },
+      { fieldName: 'timestamp', operator: 'eq', values: ['x'], group: 2 },
+      { fieldName: 'name', operator: 'eq', values: ['y'], group: 2 },
+    ]);
+    expect(next.logicConnects).toEqual([
+      { groupNumber: 1, logicOperator: 'and' },
+      { groupNumber: 2, logicOperator: 'or' },
+    ]);
+  });
+
+  it('does not add logicConnects when only the implicit branch filter exists', () => {
+    const next = applyReportImplicitBranchFilters(
+      { selectedFields: [], filters: [] },
+      metadata,
+      20,
+    );
+    expect(next.filters).toEqual([{ fieldName: 'branch.id', operator: 'in', values: [20] }]);
+    expect(next.logicConnects).toBeUndefined();
+  });
+
+  it('restores user logic operator without treating branch AND as the choice', () => {
+    expect(
+      restoreReportComposeFilterLogicOperator(
+        {
+          selectedFields: [],
+          filters: [
+            { fieldName: 'branch.id', operator: 'in', values: [20], group: 1 },
+            { fieldName: 'timestamp', operator: 'eq', values: ['x'], group: 2 },
+            { fieldName: 'name', operator: 'eq', values: ['y'], group: 2 },
+          ],
+          logicConnects: [
+            { groupNumber: 1, logicOperator: 'and' },
+            { groupNumber: 2, logicOperator: 'or' },
+          ],
+        },
+        metadata,
+      ),
+    ).toBe('or');
+    expect(
+      restoreReportComposeFilterLogicOperator(
+        {
+          selectedFields: [],
+          filters: [
+            { fieldName: 'timestamp', operator: 'eq', values: ['x'], group: 1 },
+            { fieldName: 'name', operator: 'eq', values: ['y'], group: 1 },
+            { fieldName: 'branch.id', operator: 'in', values: [20] },
+          ],
+          logicConnects: [{ groupNumber: 1, logicOperator: 'and' }],
+        },
+        metadata,
+      ),
+    ).toBe('and');
   });
 });

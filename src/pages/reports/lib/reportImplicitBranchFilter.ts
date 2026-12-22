@@ -1,6 +1,8 @@
 import type {
   ReportEntityMetadata,
   ReportFieldDefinition,
+  ReportLogicConnect,
+  ReportLogicOperator,
   ReportQueryFilter,
   ReportQueryRequest,
 } from '../types/reportApiTypes';
@@ -240,4 +242,96 @@ export function appendReportImplicitBranchFilters(
     if (!exists) filters.push(next);
   }
   return { ...request, filters };
+}
+
+function reportFilterGroupOrDefault(filter: ReportQueryFilter): number {
+  const group = Number(filter.group);
+  return Number.isFinite(group) && group > 0 ? group : 1;
+}
+
+/**
+ * Неявный филиал всегда через И с пользовательскими фильтрами.
+ * Один пользовательский блок (без своего logicConnects) — тот же group + and,
+ * как у двух обычных фильтров. Несколько пользовательских групп не смешиваем
+ * с филиалом: иначе ИЛИ между ними обошло бы ограничение филиала.
+ */
+export function combineReportImplicitBranchFiltersWithAnd(
+  request: ReportQueryRequest,
+  metadata: ReportEntityMetadata | null | undefined,
+  nestedByName: NestedMetadataByName = {},
+): ReportQueryRequest {
+  const filters = request.filters ?? [];
+  const branchFilters = filters.filter((filter) =>
+    isReportImplicitBranchQueryFilter(filter, metadata, nestedByName),
+  );
+  const userFilters = filters.filter(
+    (filter) => !isReportImplicitBranchQueryFilter(filter, metadata, nestedByName),
+  );
+  if (!branchFilters.length || !userFilters.length) return request;
+
+  const userConnects = request.logicConnects ?? [];
+  const userGroups = new Set(userFilters.map((filter) => reportFilterGroupOrDefault(filter)));
+
+  if (userConnects.length === 0 && userGroups.size <= 1) {
+    const group = userFilters.length ? reportFilterGroupOrDefault(userFilters[0]) : 1;
+    return {
+      ...request,
+      filters: [
+        ...branchFilters.map((filter) => ({ ...filter, group })),
+        ...userFilters.map((filter) => ({
+          ...filter,
+          group: filter.group ?? group,
+        })),
+      ],
+      logicConnects: [{ groupNumber: group, logicOperator: 'and' }],
+    };
+  }
+
+  const bumpedUsers = userFilters.map((filter) => ({
+    ...filter,
+    group: reportFilterGroupOrDefault(filter) + 1,
+  }));
+  const bumpedConnects: ReportLogicConnect[] = userConnects.map((connect) => ({
+    ...connect,
+    groupNumber: connect.groupNumber + 1,
+  }));
+
+  return {
+    ...request,
+    filters: [...branchFilters.map((filter) => ({ ...filter, group: 1 })), ...bumpedUsers],
+    logicConnects: [{ groupNumber: 1, logicOperator: 'and' }, ...bumpedConnects],
+  };
+}
+
+/** Добавляет неявный филиал и связывает его с пользовательскими фильтрами через И. */
+export function applyReportImplicitBranchFilters(
+  request: ReportQueryRequest,
+  metadata: ReportEntityMetadata | null | undefined,
+  branchId: number | null,
+  nestedByName: NestedMetadataByName = {},
+): ReportQueryRequest {
+  return combineReportImplicitBranchFiltersWithAnd(
+    appendReportImplicitBranchFilters(request, metadata, branchId, nestedByName),
+    metadata,
+    nestedByName,
+  );
+}
+
+/**
+ * Оператор И/ИЛИ между пользовательскими фильтрами при restore.
+ * Ведущий and у сгруппированного неявного филиала не считаем выбором пользователя.
+ */
+export function restoreReportComposeFilterLogicOperator(
+  body: ReportQueryRequest | null | undefined,
+  metadata: ReportEntityMetadata | null | undefined = null,
+  nestedByName: NestedMetadataByName = {},
+): ReportLogicOperator {
+  const connects = body?.logicConnects ?? [];
+  const branchGrouped = (body?.filters ?? []).some(
+    (filter) =>
+      isReportImplicitBranchQueryFilter(filter, metadata, nestedByName) && filter.group != null,
+  );
+  const userConnects =
+    branchGrouped && connects[0]?.logicOperator === 'and' ? connects.slice(1) : connects;
+  return userConnects[0]?.logicOperator === 'and' ? 'and' : 'or';
 }

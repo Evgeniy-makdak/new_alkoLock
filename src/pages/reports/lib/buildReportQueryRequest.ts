@@ -62,7 +62,7 @@ import {
 import { resolveBrowserReportTimeZone } from './buildReportGroupParam';
 import { parseReportTableFieldDisplayParam } from './reportTableFieldDisplayParam';
 import { resolveEventsForFrontLevelFilterApiFieldName } from './eventsForFrontReportOptions';
-import { appendReportImplicitBranchFilters } from './reportImplicitBranchFilter';
+import { applyReportImplicitBranchFilters } from './reportImplicitBranchFilter';
 import {
   normalizeNestedFilterPath,
   resolveNestedFilterApiFieldName,
@@ -829,7 +829,7 @@ export function buildReportQueryRequest(params: {
   /** Отчёт без фильтров: колонки из «Текущего состава» (UI или store). */
   if (!activeRows.length) {
     if (!composeTableFields.length) {
-      return appendReportImplicitBranchFilters(
+      return applyReportImplicitBranchFilters(
         { selectedFields: [], filters: [] },
         metadata,
         branchId,
@@ -839,7 +839,7 @@ export function buildReportQueryRequest(params: {
     const filters = buildSharedGroupFilters(metadata, primaryRow).map((filter) =>
       withFilterGroup(filter, reportFilterGroupNumberForRowIndex(0)),
     );
-    return appendReportImplicitBranchFilters(
+    return applyReportImplicitBranchFilters(
       {
         selectedFields: selectedFieldsFromCompose(),
         filters,
@@ -884,14 +884,14 @@ export function buildReportQueryRequest(params: {
       activeTableFieldsContext.allowedTableFieldPaths,
     );
     if (!single) {
-      return appendReportImplicitBranchFilters(
+      return applyReportImplicitBranchFilters(
         { selectedFields, filters: [] },
         metadata,
         branchId,
         referenceEntityMetadataByName,
       );
     }
-    return appendReportImplicitBranchFilters(
+    return applyReportImplicitBranchFilters(
       {
         selectedFields,
         filters: single.filters,
@@ -940,7 +940,7 @@ export function buildReportQueryRequest(params: {
         activeTableFieldsContext.allowedTableFieldPaths,
       );
 
-  return appendReportImplicitBranchFilters(
+  return applyReportImplicitBranchFilters(
     {
       selectedFields,
       filters,

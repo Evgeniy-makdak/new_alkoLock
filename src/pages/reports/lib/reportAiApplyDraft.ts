@@ -4,6 +4,7 @@ import { encodeReportTableFieldFunctionParam } from './reportTableFieldDisplayPa
 import { decodeReportFieldAliasForUi } from './reportSelectedFieldAliases';
 import { buildReportAiComposeLabelByPath } from './reportAiFieldLabels';
 import { restoreReportComposeFiltersFromQuery } from './restoreReportComposeFiltersFromQuery';
+import { restoreReportComposeFilterLogicOperator } from './reportImplicitBranchFilter';
 import { reportGenerationStore } from '../model/reportGenerationStore';
 import { reportsStore } from '../model/reportsStore';
 import { createDefaultChartSpec, normalizeChartSpec } from '../types/chartSpec';
@@ -103,7 +104,11 @@ export async function applyReportAiComposeDraftToStore(
   });
   reportsStore.setState({
     outputRows,
-    logicOperator: draft.logicConnects?.[0]?.logicOperator === 'and' ? 'and' : 'or',
+    logicOperator: restoreReportComposeFilterLogicOperator(
+      body,
+      meta,
+      nestedByName,
+    ),
   });
   // Держим reportTableFields на primary в sync со store-хелпером.
   if (outputRows[0]) {
