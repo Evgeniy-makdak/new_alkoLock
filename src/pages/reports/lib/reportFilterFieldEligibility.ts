@@ -21,6 +21,7 @@ function basePathIncludesCompositeSegment(path: string): boolean {
  * В UI фильтрации — только filterable && selectable === true.
  */
 export function isReportMetadataFilterField(field: ReportFieldDefinition): boolean {
+  if (field.visible === false) return false;
   if (!field.filterable) return false;
   if (field.selectable !== true) return false;
   if (isReportIdentifierFieldPath(field.fieldName)) return false;

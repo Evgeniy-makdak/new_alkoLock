@@ -62,6 +62,7 @@ import {
 import { resolveBrowserReportTimeZone } from './buildReportGroupParam';
 import { parseReportTableFieldDisplayParam } from './reportTableFieldDisplayParam';
 import { resolveEventsForFrontLevelFilterApiFieldName } from './eventsForFrontReportOptions';
+import { appendReportImplicitBranchFilters } from './reportImplicitBranchFilter';
 import {
   normalizeNestedFilterPath,
   resolveNestedFilterApiFieldName,
@@ -790,6 +791,8 @@ export function buildReportQueryRequest(params: {
    * или reportTableFields в store ещё не синхронизированы.
    */
   fallbackReportTableFields?: Values;
+  /** Текущий филиал (appStore.selectedBranchState.id) — для visible:false полей. */
+  branchId?: number | null;
 }): ReportQueryRequest {
   const {
     metadata,
@@ -799,6 +802,7 @@ export function buildReportQueryRequest(params: {
     referenceEntityMetadataByName = {},
     tableFieldDisplayParamByPath = {},
     fallbackReportTableFields = [],
+    branchId = null,
   } = params;
   const primaryRow = getPrimaryOutputRowFromList(outputRows);
   const activeRows = outputRows.filter((row) => row.selectedOutputFields.length > 0);
@@ -825,15 +829,19 @@ export function buildReportQueryRequest(params: {
   /** Отчёт без фильтров: колонки из «Текущего состава» (UI или store). */
   if (!activeRows.length) {
     if (!composeTableFields.length) {
-      return { selectedFields: [], filters: [] };
+      return appendReportImplicitBranchFilters({ selectedFields: [], filters: [] }, metadata, branchId);
     }
     const filters = buildSharedGroupFilters(metadata, primaryRow).map((filter) =>
       withFilterGroup(filter, reportFilterGroupNumberForRowIndex(0)),
     );
-    return {
-      selectedFields: selectedFieldsFromCompose(),
-      filters,
-    };
+    return appendReportImplicitBranchFilters(
+      {
+        selectedFields: selectedFieldsFromCompose(),
+        filters,
+      },
+      metadata,
+      branchId,
+    );
   }
 
   const activeTableFieldsContext: BuildRowReportTableFieldsContext = {
@@ -870,12 +878,20 @@ export function buildReportQueryRequest(params: {
       activeTableFieldsContext.allowedTableFieldPaths,
     );
     if (!single) {
-      return { selectedFields, filters: [] };
+      return appendReportImplicitBranchFilters(
+        { selectedFields, filters: [] },
+        metadata,
+        branchId,
+      );
     }
-    return {
-      selectedFields,
-      filters: single.filters,
-    };
+    return appendReportImplicitBranchFilters(
+      {
+        selectedFields,
+        filters: single.filters,
+      },
+      metadata,
+      branchId,
+    );
   }
 
   const filters: ReportQueryFilter[] = [];
@@ -916,9 +932,13 @@ export function buildReportQueryRequest(params: {
         activeTableFieldsContext.allowedTableFieldPaths,
       );
 
-  return {
-    selectedFields,
-    filters,
-    logicConnects: buildReportLogicConnects(activeRows.length, logicOperator),
-  };
+  return appendReportImplicitBranchFilters(
+    {
+      selectedFields,
+      filters,
+      logicConnects: buildReportLogicConnects(activeRows.length, logicOperator),
+    },
+    metadata,
+    branchId,
+  );
 }

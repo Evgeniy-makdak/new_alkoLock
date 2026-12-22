@@ -835,6 +835,7 @@ export function ReportComposeModal({
     if (!entityName) return null;
 
     const emptyBody: ReportQueryRequest = { selectedFields: [], filters: [] };
+    const currentBranchId = Number(appStore.getState().selectedBranchState?.id);
     const body = entityMetadata
       ? buildReportQueryRequest({
           metadata: entityMetadata,
@@ -844,6 +845,7 @@ export function ReportComposeModal({
           referenceEntityMetadataByName: nestedMetadataByName,
           tableFieldDisplayParamByPath: reportsStore.getState().tableFieldDisplayParamByPath,
           fallbackReportTableFields: resolveComposeTableFieldsSelection(),
+          branchId: Number.isFinite(currentBranchId) ? currentBranchId : null,
         })
       : emptyBody;
 

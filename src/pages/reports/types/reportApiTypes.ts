@@ -67,6 +67,12 @@ export type ReportFieldDefinition = {
    * Источник истины с бэка (GET …/metadata); операторы бэк уже режет в availableOperations.
    */
   onlyDefaultValue?: boolean | null;
+  /**
+   * false — поле служебное (филиал): не показывать в UI, при «Сформировать»
+   * неявно класть BranchId текущего филиала в filters.
+   * Нет поля / true — как раньше, поле видно по selectable/filterable.
+   */
+  visible?: boolean | null;
   /** Справочник значений для ENUM (если бэкенд отдаёт в metadata). */
   allowedValues?: Array<
     | string

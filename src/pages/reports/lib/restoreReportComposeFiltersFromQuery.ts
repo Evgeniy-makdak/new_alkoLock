@@ -1,6 +1,7 @@
 import type { Values } from '@shared/ui/search_multiple_select';
 
 import { findRootFieldForFilterPath } from './reportFilterFieldPath';
+import { isReportImplicitBranchQueryFilter } from './reportImplicitBranchFilter';
 
 import type {
   ReportEntityMetadata,
@@ -227,7 +228,9 @@ export function restoreReportComposeFiltersFromQuery(
   options?: RestoreReportComposeFiltersOptions,
 ): ReportOutputRow[] {
   const nestedByName = options?.referenceEntityMetadataByName ?? {};
-  const list = (filters ?? []).filter((f) => (f.fieldName ?? '').trim());
+  const list = (filters ?? []).filter(
+    (f) => (f.fieldName ?? '').trim() && !isReportImplicitBranchQueryFilter(f, metadata),
+  );
   if (!list.length || !metadata?.fields?.length) {
     const row = createEmptyOutputRow(PRIMARY_ROW_ID);
     row.reportTableFields = tableFields;

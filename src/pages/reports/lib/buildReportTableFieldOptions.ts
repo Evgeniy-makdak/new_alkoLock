@@ -241,6 +241,7 @@ export function resolveReportFilterFieldName(entityName: string, fieldName: stri
 
 /** Поле можно выбрать в «Поля в отчёте» (контракт metadata.selectable). */
 export function isReportTableSelectableField(field: ReportFieldDefinition): boolean {
+  if (field.visible === false) return false;
   const type = (field.type ?? '').toUpperCase();
   return field.selectable === true && type !== 'ENTITY';
 }
@@ -263,7 +264,7 @@ export function referenceEntityFilterPropertyFields(
   if (fromNested.length > 0) return fromNested;
 
   const withOps = fields.filter(
-    (f) => f.filterable || (f.availableOperations?.length ?? 0) > 0,
+    (f) => f.visible !== false && (f.filterable || (f.availableOperations?.length ?? 0) > 0),
   );
   if (withOps.length > 0) return withOps;
 
@@ -315,6 +316,7 @@ export function nestedFieldsForReportTableColumns(
 
 /** Поле из metadata можно отправить в selectedFields (если путь разрешён). */
 export function isEmittableReportTableField(field: ReportFieldDefinition): boolean {
+  if (field.visible === false) return false;
   if (!isScalarReportTableColumnField(field)) return false;
   if (field.selectable === true) return true;
   if (isEventsForFrontTypeListAttribute(field.fieldName)) return true;
