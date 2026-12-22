@@ -1,14 +1,16 @@
-import { beforeEach, describe, expect, it } from '@jest/globals';
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
-const mockPostQuery = jest.fn();
-const mockGetQuery = jest.fn();
-const mockAppStoreGetState = jest.fn();
+const mockPostQuery = jest.fn<Promise<unknown>, unknown[]>();
+const mockGetQuery = jest.fn<Promise<unknown>, unknown[]>();
+const mockDeleteQuery = jest.fn<Promise<unknown>, unknown[]>();
+const mockPutQuery = jest.fn<Promise<unknown>, unknown[]>();
+const mockAppStoreGetState = jest.fn<unknown, []>();
 
 jest.mock('@shared/api/baseQueryTypes', () => ({
-  deleteQuery: jest.fn(),
+  deleteQuery: (...args: unknown[]) => mockDeleteQuery(...args),
   getQuery: (...args: unknown[]) => mockGetQuery(...args),
   postQuery: (...args: unknown[]) => mockPostQuery(...args),
-  putQuery: jest.fn(),
+  putQuery: (...args: unknown[]) => mockPutQuery(...args),
 }));
 
 jest.mock('@shared/model/app_store/AppStore', () => ({
