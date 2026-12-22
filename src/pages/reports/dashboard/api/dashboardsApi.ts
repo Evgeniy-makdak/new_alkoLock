@@ -12,10 +12,15 @@ const BASE = 'api/v1/dashboards';
 /** Размер порции списка дашбордов (дефолт бэка — 20). */
 const DASHBOARDS_PAGE_SIZE = 200;
 
+function currentBranchId(): number | null {
+  const branchId = Number(appStore.getState().selectedBranchState?.id);
+  return Number.isFinite(branchId) ? branchId : null;
+}
+
 /** Текущий филиал → &all.branch.id.in=… (как фильтр users по assignment.branch). */
 function currentBranchFilterQuery(): string {
-  const branchId = Number(appStore.getState().selectedBranchState?.id);
-  if (!Number.isFinite(branchId)) return '';
+  const branchId = currentBranchId();
+  if (branchId == null) return '';
   return `&all.branch.id.in=${branchId}`;
 }
 
@@ -69,7 +74,8 @@ export async function fetchDashboardById(id: number): Promise<BackendDashboardDt
 
 /**
  * POST /api/v1/dashboards
- * { name, visibility, definition: { preset: FIXED|CUSTOM, rows, cols, description } }
+ * { name, visibility, definition: { preset: FIXED|CUSTOM, rows, cols, description }, branch?: { id } }
+ * branch.id — текущий филиал шапки, чтобы дашборд попал в список этого филиала.
  */
 export async function createDashboard(
   body: BackendDashboardCreateBody,
@@ -79,6 +85,10 @@ export async function createDashboard(
     visibility: body.visibility || 'private',
     definition: body.definition,
   };
+  const branchId = currentBranchId();
+  if (branchId != null) {
+    payload.branch = { id: branchId };
+  }
   const res = await postQuery<BackendDashboardDto, BackendDashboardCreateBody>({
     url: BASE,
     data: payload,

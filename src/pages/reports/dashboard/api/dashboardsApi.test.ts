@@ -1,0 +1,91 @@
+import { beforeEach, describe, expect, it } from '@jest/globals';
+
+const mockPostQuery = jest.fn();
+const mockGetQuery = jest.fn();
+const mockAppStoreGetState = jest.fn();
+
+jest.mock('@shared/api/baseQueryTypes', () => ({
+  deleteQuery: jest.fn(),
+  getQuery: (...args: unknown[]) => mockGetQuery(...args),
+  postQuery: (...args: unknown[]) => mockPostQuery(...args),
+  putQuery: jest.fn(),
+}));
+
+jest.mock('@shared/model/app_store/AppStore', () => ({
+  appStore: {
+    getState: () => mockAppStoreGetState(),
+  },
+}));
+
+import { createDashboard, fetchDashboards } from './dashboardsApi';
+
+const definition = {
+  preset: 'FIXED' as const,
+  rows: 2,
+  cols: 2,
+  description: 'Описание',
+};
+
+describe('dashboardsApi branch binding', () => {
+  beforeEach(() => {
+    mockPostQuery.mockReset();
+    mockGetQuery.mockReset();
+    mockAppStoreGetState.mockReset();
+  });
+
+  it('posts selected branch id when creating a dashboard', async () => {
+    mockAppStoreGetState.mockReturnValue({ selectedBranchState: { id: 35 } });
+    mockPostQuery.mockResolvedValue({
+      data: { id: 9, name: 'Новый', branch: { id: 35 } },
+    });
+
+    await createDashboard({
+      name: 'Новый',
+      visibility: 'private',
+      definition,
+    });
+
+    expect(mockPostQuery).toHaveBeenCalledWith({
+      url: 'api/v1/dashboards',
+      data: {
+        name: 'Новый',
+        visibility: 'private',
+        definition,
+        branch: { id: 35 },
+      },
+    });
+  });
+
+  it('keeps create payload without branch when current branch is missing', async () => {
+    mockAppStoreGetState.mockReturnValue({ selectedBranchState: null });
+    mockPostQuery.mockResolvedValue({
+      data: { id: 9, name: 'Новый' },
+    });
+
+    await createDashboard({
+      name: 'Новый',
+      visibility: 'private',
+      definition,
+    });
+
+    expect(mockPostQuery).toHaveBeenCalledWith({
+      url: 'api/v1/dashboards',
+      data: {
+        name: 'Новый',
+        visibility: 'private',
+        definition,
+      },
+    });
+  });
+
+  it('still filters the dashboard list by the selected branch', async () => {
+    mockAppStoreGetState.mockReturnValue({ selectedBranchState: { id: 35 } });
+    mockGetQuery.mockResolvedValue({ data: [] });
+
+    await fetchDashboards('ASC');
+
+    expect(mockGetQuery).toHaveBeenCalledWith({
+      url: 'api/v1/dashboards?page=0&size=200&sort=name,ASC&all.branch.id.in=35',
+    });
+  });
+});
