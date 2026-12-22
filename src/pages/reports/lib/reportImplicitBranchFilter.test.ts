@@ -133,4 +133,187 @@ describe('reportImplicitBranchFilter', () => {
       { fieldName: 'assignment.branch.id', operator: 'in', values: [20] },
     ]);
   });
+
+  it('keeps only assignment.branch.id when nested walk finds extra branch paths', () => {
+    const root: ReportEntityMetadata = {
+      entityName: 'MonitoringDevice',
+      label: 'Отчет по алкозамкам',
+      fields: [
+        field('assignment', {
+          type: 'ENTITY',
+          referenceEntity: 'BranchAssignment',
+          visible: true,
+        }),
+        field('vehicleBind', {
+          type: 'ENTITY',
+          referenceEntity: 'VehicleBind',
+          visible: true,
+        }),
+      ],
+    };
+    const nested = {
+      BranchAssignment: {
+        entityName: 'BranchAssignment',
+        label: '',
+        fields: [
+          field('branch', {
+            type: 'ENTITY',
+            referenceEntity: 'BranchOffice',
+            visible: false,
+          }),
+        ],
+      },
+      VehicleBind: {
+        entityName: 'VehicleBind',
+        label: '',
+        fields: [
+          field('createdBy', {
+            type: 'ENTITY',
+            referenceEntity: 'User',
+            visible: true,
+          }),
+          field('vehicle', {
+            type: 'ENTITY',
+            referenceEntity: 'Vehicle',
+            visible: true,
+          }),
+        ],
+      },
+      User: {
+        entityName: 'User',
+        label: '',
+        fields: [
+          field('assignment', {
+            type: 'ENTITY',
+            referenceEntity: 'BranchAssignment',
+            visible: true,
+          }),
+        ],
+      },
+      Vehicle: {
+        entityName: 'Vehicle',
+        label: '',
+        fields: [
+          field('assignment', {
+            type: 'ENTITY',
+            referenceEntity: 'BranchAssignment',
+            visible: true,
+          }),
+        ],
+      },
+      BranchOffice: {
+        entityName: 'BranchOffice',
+        label: '',
+        fields: [field('id', { visible: false })],
+      },
+    };
+    expect(buildReportImplicitBranchFilters(root, 20, nested)).toEqual([
+      { fieldName: 'assignment.branch.id', operator: 'in', values: [20] },
+    ]);
+  });
+
+  it('uses device.assignment.branch.id only for AutoServiceHistory', () => {
+    const root: ReportEntityMetadata = {
+      entityName: 'AutoServiceHistory',
+      label: 'Отчет по истории автосервиса',
+      fields: [
+        field('initiator', {
+          type: 'ENTITY',
+          referenceEntity: 'User',
+          visible: true,
+        }),
+        field('device', {
+          type: 'ENTITY',
+          referenceEntity: 'MonitoringDevice',
+          visible: true,
+        }),
+      ],
+    };
+    const nested = {
+      User: {
+        entityName: 'User',
+        label: '',
+        fields: [
+          field('assignment', {
+            type: 'ENTITY',
+            referenceEntity: 'BranchAssignment',
+            visible: true,
+          }),
+        ],
+      },
+      MonitoringDevice: {
+        entityName: 'MonitoringDevice',
+        label: '',
+        fields: [
+          field('assignment', {
+            type: 'ENTITY',
+            referenceEntity: 'BranchAssignment',
+            visible: true,
+          }),
+        ],
+      },
+      BranchAssignment: {
+        entityName: 'BranchAssignment',
+        label: '',
+        fields: [
+          field('branch', {
+            type: 'ENTITY',
+            referenceEntity: 'BranchOffice',
+            visible: false,
+          }),
+        ],
+      },
+      BranchOffice: {
+        entityName: 'BranchOffice',
+        label: '',
+        fields: [field('id', { visible: false })],
+      },
+    };
+    expect(buildReportImplicitBranchFilters(root, 20, nested)).toEqual([
+      { fieldName: 'device.assignment.branch.id', operator: 'in', values: [20] },
+    ]);
+  });
+
+  it('keeps only branch.id for DeviceEvent even if nested paths exist', () => {
+    const root: ReportEntityMetadata = {
+      entityName: 'DeviceEvent',
+      label: 'Отчет о событиях',
+      fields: [
+        field('branch.id', { visible: false }),
+        field('user', { type: 'ENTITY', referenceEntity: 'User', visible: true }),
+      ],
+    };
+    const nested = {
+      User: {
+        entityName: 'User',
+        label: '',
+        fields: [
+          field('assignment', {
+            type: 'ENTITY',
+            referenceEntity: 'BranchAssignment',
+            visible: true,
+          }),
+        ],
+      },
+      BranchAssignment: {
+        entityName: 'BranchAssignment',
+        label: '',
+        fields: [
+          field('branch', {
+            type: 'ENTITY',
+            referenceEntity: 'BranchOffice',
+            visible: false,
+          }),
+        ],
+      },
+      BranchOffice: {
+        entityName: 'BranchOffice',
+        label: '',
+        fields: [field('id', { visible: false })],
+      },
+    };
+    expect(buildReportImplicitBranchFilters(root, 20, nested)).toEqual([
+      { fieldName: 'branch.id', operator: 'in', values: [20] },
+    ]);
+  });
 });

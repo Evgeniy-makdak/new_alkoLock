@@ -158,6 +158,20 @@ function walkNestedBranchFields(
   visit(rootFields, '', false, new Set());
 }
 
+/**
+ * Один канонический путь филиала на тип отчёта (без вложенных vehicleBind/initiator/…).
+ * DeviceEvent → branch.id; AutoServiceHistory → device.assignment.branch.id;
+ * User / MonitoringDevice / Vehicle → assignment.branch.id.
+ */
+export function resolveReportCanonicalBranchFilterFieldName(
+  entityName: string | null | undefined,
+): string {
+  const entity = (entityName ?? '').trim();
+  if (entity === 'DeviceEvent') return 'branch.id';
+  if (entity === 'AutoServiceHistory') return 'device.assignment.branch.id';
+  return 'assignment.branch.id';
+}
+
 /** Неявные filters[] по полям visible:false + BranchId текущего филиала. */
 export function buildReportImplicitBranchFilters(
   metadata: ReportEntityMetadata | null | undefined,
@@ -167,13 +181,24 @@ export function buildReportImplicitBranchFilters(
   if (!metadata?.fields?.length || branchId == null) return [];
 
   const seen = new Set<string>();
-  const filters: ReportQueryFilter[] = [];
+  const candidates: ReportQueryFilter[] = [];
 
-  // Корень: у DeviceEvent это branch.id; у остальных филиал часто только во вложенной metadata.
-  collectFromMetadataFields(metadata.fields, '', false, branchId, filters, seen);
-  walkNestedBranchFields(metadata.fields, nestedByName, branchId, filters, seen);
+  // Корень + вложенные visible:false — только чтобы понять, что филиал скрыт.
+  collectFromMetadataFields(metadata.fields, '', false, branchId, candidates, seen);
+  walkNestedBranchFields(metadata.fields, nestedByName, branchId, candidates, seen);
+  if (!candidates.length) return [];
 
-  return filters;
+  const canonical = resolveReportCanonicalBranchFilterFieldName(metadata.entityName);
+  const matched = candidates.find((item) => item.fieldName === canonical);
+  if (matched) return [matched];
+
+  return [
+    {
+      fieldName: canonical,
+      operator: candidates[0].operator,
+      values: [branchId],
+    },
+  ];
 }
 
 export function isReportImplicitBranchQueryFilter(
@@ -184,7 +209,7 @@ export function isReportImplicitBranchQueryFilter(
   const name = (filter.fieldName ?? '').trim();
   if (!name) return false;
 
-  // Стабильные пути неявного фильтра филиала (корень / assignment).
+  // Канонические и устаревшие «лишние» пути филиала — не показывать в UI restore.
   if (name === 'branch.id' || name === 'assignment.branch.id' || name.endsWith('.branch.id')) {
     return true;
   }
