@@ -5,6 +5,8 @@ import type {
   ReportQueryRequest,
 } from '../types/reportApiTypes';
 
+type NestedMetadataByName = Record<string, ReportEntityMetadata | null | undefined>;
+
 /** Поле metadata скрыто флагом visible:false (филиал и т.п.). Нет флага — видимо. */
 export function isReportMetadataFieldVisible(field: ReportFieldDefinition | undefined): boolean {
   return field?.visible !== false;
@@ -13,7 +15,10 @@ export function isReportMetadataFieldVisible(field: ReportFieldDefinition | unde
 function fieldPathHasBranch(fieldName: string): boolean {
   return fieldName
     .split('.')
-    .some((part) => part.trim().toLowerCase() === 'branch' || part.trim().toLowerCase().includes('branch'));
+    .some((part) => {
+      const p = part.trim().toLowerCase();
+      return p === 'branch' || p.includes('branch');
+    });
 }
 
 function leafName(fieldName: string): string {
@@ -23,36 +28,52 @@ function leafName(fieldName: string): string {
   return (i >= 0 ? name.slice(i + 1) : name).toLowerCase();
 }
 
+function isBranchOfficeEntity(name: string | null | undefined): boolean {
+  const n = (name ?? '').trim();
+  return n === 'BranchOffice' || n === 'Branch';
+}
+
 /**
  * Скрытое поле филиала, в которое кладём BranchId.
  * name/прочие скаляры с visible:false не подменяем идентификатором.
+ * У BranchOffice поля называются `id` / `name` — без слова branch в fieldName.
  */
-export function isReportImplicitBranchIdField(field: ReportFieldDefinition): boolean {
+export function isReportImplicitBranchIdField(
+  field: ReportFieldDefinition,
+  options?: { forceBranchContext?: boolean },
+): boolean {
   if (field.visible !== false) return false;
   const path = (field.fieldName ?? '').trim();
-  if (!path || !fieldPathHasBranch(path)) return false;
+  if (!path) return false;
 
   const leaf = leafName(path);
   if (leaf === 'name' || leaf === 'label') return false;
 
+  const inBranchContext = options?.forceBranchContext === true || fieldPathHasBranch(path);
+  if (!inBranchContext) return false;
+
   const type = (field.type ?? '').toUpperCase();
   const ref = (field.referenceEntity ?? '').trim();
   if (leaf === 'id') return true;
-  if (type === 'ENTITY' || ref === 'BranchOffice' || ref === 'Branch') return true;
+  if (type === 'ENTITY' || isBranchOfficeEntity(ref) || ref === 'BranchAssignment') return true;
   if (type === 'ID' || type === 'INTEGER' || type === 'INT' || type === 'LONG' || type === 'NUMBER') {
     return true;
   }
   return false;
 }
 
-/** fieldName фильтра: ENTITY branch → branch.id, иначе имя из metadata. */
-export function resolveReportImplicitBranchFilterFieldName(field: ReportFieldDefinition): string {
-  const path = (field.fieldName ?? '').trim();
-  if (!path) return path;
+/** fieldName фильтра: ENTITY branch → ….branch.id, иначе имя из metadata. */
+export function resolveReportImplicitBranchFilterFieldName(
+  field: ReportFieldDefinition,
+  pathPrefix = '',
+): string {
+  const local = (field.fieldName ?? '').trim();
+  if (!local) return local;
+  const path = pathPrefix ? `${pathPrefix}.${local}` : local;
   if (path.toLowerCase().endsWith('.id') || leafName(path) === 'id') return path;
   const type = (field.type ?? '').toUpperCase();
   const ref = (field.referenceEntity ?? '').trim();
-  if (type === 'ENTITY' || ref === 'BranchOffice' || ref === 'Branch') {
+  if (type === 'ENTITY' || isBranchOfficeEntity(ref)) {
     return `${path}.id`;
   }
   return path;
@@ -67,25 +88,90 @@ function pickBranchFilterOperator(field: ReportFieldDefinition): string {
   return ops[0]?.code?.trim() || 'in';
 }
 
+function pushUniqueFilter(
+  filters: ReportQueryFilter[],
+  seen: Set<string>,
+  field: ReportFieldDefinition,
+  fieldName: string,
+  branchId: number,
+): void {
+  if (!fieldName || seen.has(fieldName)) return;
+  seen.add(fieldName);
+  const operator = pickBranchFilterOperator(field);
+  filters.push({ fieldName, operator, values: [branchId] });
+}
+
+function collectFromMetadataFields(
+  fields: ReportFieldDefinition[] | undefined,
+  pathPrefix: string,
+  forceBranchContext: boolean,
+  branchId: number,
+  filters: ReportQueryFilter[],
+  seen: Set<string>,
+): void {
+  if (!fields?.length) return;
+  for (const field of fields) {
+    if (!isReportImplicitBranchIdField(field, { forceBranchContext })) continue;
+    const fieldName = resolveReportImplicitBranchFilterFieldName(field, pathPrefix);
+    pushUniqueFilter(filters, seen, field, fieldName, branchId);
+  }
+}
+
+function walkNestedBranchFields(
+  rootFields: ReportFieldDefinition[] | undefined,
+  nestedByName: NestedMetadataByName,
+  branchId: number,
+  filters: ReportQueryFilter[],
+  seen: Set<string>,
+): void {
+  if (!rootFields?.length) return;
+
+  const visit = (
+    fields: ReportFieldDefinition[],
+    pathPrefix: string,
+    forceBranchContext: boolean,
+    stack: Set<string>,
+  ) => {
+    collectFromMetadataFields(fields, pathPrefix, forceBranchContext, branchId, filters, seen);
+
+    for (const field of fields) {
+      const ref = (field.referenceEntity ?? '').trim();
+      if (!ref || stack.has(`${pathPrefix}|${ref}`)) continue;
+      const nested = nestedByName[ref];
+      if (!nested?.fields?.length) continue;
+
+      const nextPrefix = pathPrefix
+        ? `${pathPrefix}.${field.fieldName}`
+        : field.fieldName;
+      const nextForce =
+        forceBranchContext ||
+        fieldPathHasBranch(field.fieldName) ||
+        isBranchOfficeEntity(ref) ||
+        ref === 'BranchAssignment';
+
+      const nextStack = new Set(stack);
+      nextStack.add(`${pathPrefix}|${ref}`);
+      visit(nested.fields, nextPrefix, nextForce, nextStack);
+    }
+  };
+
+  visit(rootFields, '', false, new Set());
+}
+
 /** Неявные filters[] по полям visible:false + BranchId текущего филиала. */
 export function buildReportImplicitBranchFilters(
   metadata: ReportEntityMetadata | null | undefined,
   branchId: number | null,
+  nestedByName: NestedMetadataByName = {},
 ): ReportQueryFilter[] {
   if (!metadata?.fields?.length || branchId == null) return [];
 
   const seen = new Set<string>();
   const filters: ReportQueryFilter[] = [];
 
-  for (const field of metadata.fields) {
-    if (!isReportImplicitBranchIdField(field)) continue;
-    const fieldName = resolveReportImplicitBranchFilterFieldName(field);
-    if (!fieldName || seen.has(fieldName)) continue;
-    seen.add(fieldName);
-    const operator = pickBranchFilterOperator(field);
-    const values = operator.toLowerCase() === 'in' ? [branchId] : [branchId];
-    filters.push({ fieldName, operator, values });
-  }
+  // Корень: у DeviceEvent это branch.id; у остальных филиал часто только во вложенной metadata.
+  collectFromMetadataFields(metadata.fields, '', false, branchId, filters, seen);
+  walkNestedBranchFields(metadata.fields, nestedByName, branchId, filters, seen);
 
   return filters;
 }
@@ -93,16 +179,20 @@ export function buildReportImplicitBranchFilters(
 export function isReportImplicitBranchQueryFilter(
   filter: ReportQueryFilter,
   metadata: ReportEntityMetadata | null | undefined,
+  nestedByName: NestedMetadataByName = {},
 ): boolean {
   const name = (filter.fieldName ?? '').trim();
-  if (!name || !metadata?.fields?.length) return false;
+  if (!name) return false;
 
-  for (const field of metadata.fields) {
-    if (!isReportImplicitBranchIdField(field)) continue;
-    const apiName = resolveReportImplicitBranchFilterFieldName(field);
-    if (name === apiName || name === field.fieldName) return true;
+  // Стабильные пути неявного фильтра филиала (корень / assignment).
+  if (name === 'branch.id' || name === 'assignment.branch.id' || name.endsWith('.branch.id')) {
+    return true;
   }
-  return false;
+
+  if (!metadata?.fields?.length) return false;
+
+  const built = buildReportImplicitBranchFilters(metadata, 0, nestedByName);
+  return built.some((item) => item.fieldName === name);
 }
 
 /** Добавляет неявные фильтры филиала, не дублируя уже существующие. */
@@ -110,8 +200,9 @@ export function appendReportImplicitBranchFilters(
   request: ReportQueryRequest,
   metadata: ReportEntityMetadata | null | undefined,
   branchId: number | null,
+  nestedByName: NestedMetadataByName = {},
 ): ReportQueryRequest {
-  const extra = buildReportImplicitBranchFilters(metadata, branchId);
+  const extra = buildReportImplicitBranchFilters(metadata, branchId, nestedByName);
   if (!extra.length) return request;
 
   const filters = [...(request.filters ?? [])];

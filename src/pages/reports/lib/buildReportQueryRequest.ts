@@ -829,7 +829,12 @@ export function buildReportQueryRequest(params: {
   /** Отчёт без фильтров: колонки из «Текущего состава» (UI или store). */
   if (!activeRows.length) {
     if (!composeTableFields.length) {
-      return appendReportImplicitBranchFilters({ selectedFields: [], filters: [] }, metadata, branchId);
+      return appendReportImplicitBranchFilters(
+        { selectedFields: [], filters: [] },
+        metadata,
+        branchId,
+        referenceEntityMetadataByName,
+      );
     }
     const filters = buildSharedGroupFilters(metadata, primaryRow).map((filter) =>
       withFilterGroup(filter, reportFilterGroupNumberForRowIndex(0)),
@@ -841,6 +846,7 @@ export function buildReportQueryRequest(params: {
       },
       metadata,
       branchId,
+      referenceEntityMetadataByName,
     );
   }
 
@@ -882,6 +888,7 @@ export function buildReportQueryRequest(params: {
         { selectedFields, filters: [] },
         metadata,
         branchId,
+        referenceEntityMetadataByName,
       );
     }
     return appendReportImplicitBranchFilters(
@@ -891,6 +898,7 @@ export function buildReportQueryRequest(params: {
       },
       metadata,
       branchId,
+      referenceEntityMetadataByName,
     );
   }
 
@@ -940,5 +948,6 @@ export function buildReportQueryRequest(params: {
     },
     metadata,
     branchId,
+    referenceEntityMetadataByName,
   );
 }

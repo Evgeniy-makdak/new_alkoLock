@@ -97,4 +97,40 @@ describe('reportImplicitBranchFilter', () => {
       { fieldName: 'assignment.branch.id', operator: 'in', values: [20] },
     ]);
   });
+
+  it('reads nested assignment.branch for User/MonitoringDevice/Vehicle reports', () => {
+    const root: ReportEntityMetadata = {
+      entityName: 'MonitoringDevice',
+      label: 'Отчет по алкозамкам',
+      fields: [
+        field('name', { type: 'STRING', selectable: true, visible: true }),
+        field('assignment', {
+          type: 'ENTITY',
+          referenceEntity: 'BranchAssignment',
+          visible: true,
+        }),
+      ],
+    };
+    const nested = {
+      BranchAssignment: {
+        entityName: 'BranchAssignment',
+        label: '',
+        fields: [
+          field('branch', {
+            type: 'ENTITY',
+            referenceEntity: 'BranchOffice',
+            visible: false,
+          }),
+        ],
+      },
+      BranchOffice: {
+        entityName: 'BranchOffice',
+        label: '',
+        fields: [field('id', { visible: false }), field('name', { type: 'STRING', visible: false })],
+      },
+    };
+    expect(buildReportImplicitBranchFilters(root, 20, nested)).toEqual([
+      { fieldName: 'assignment.branch.id', operator: 'in', values: [20] },
+    ]);
+  });
 });

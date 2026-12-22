@@ -229,7 +229,9 @@ export function restoreReportComposeFiltersFromQuery(
 ): ReportOutputRow[] {
   const nestedByName = options?.referenceEntityMetadataByName ?? {};
   const list = (filters ?? []).filter(
-    (f) => (f.fieldName ?? '').trim() && !isReportImplicitBranchQueryFilter(f, metadata),
+    (f) =>
+      (f.fieldName ?? '').trim() &&
+      !isReportImplicitBranchQueryFilter(f, metadata, nestedByName),
   );
   if (!list.length || !metadata?.fields?.length) {
     const row = createEmptyOutputRow(PRIMARY_ROW_ID);
