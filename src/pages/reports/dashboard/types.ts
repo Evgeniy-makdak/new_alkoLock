@@ -160,7 +160,7 @@ export type BackendDashboardCreateBody = {
   visibility: string;
   definition: BackendDashboardDefinition;
   /** Текущий филиал шапки: иначе бэк пишет филиал автора (у суперадмина основной). */
-  branch?: { id: number };
+  branchId?: number;
 };
 
 /** PUT /api/v1/dashboards/{id} — dataForUpdate (definition как у POST). */

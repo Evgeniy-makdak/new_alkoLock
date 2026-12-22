@@ -19,7 +19,7 @@ jest.mock('@shared/model/app_store/AppStore', () => ({
   },
 }));
 
-import { createDashboard, fetchDashboards } from './dashboardsApi';
+import { createDashboard, deleteDashboard, fetchDashboards } from './dashboardsApi';
 
 const definition = {
   preset: 'FIXED' as const,
@@ -32,6 +32,7 @@ describe('dashboardsApi branch binding', () => {
   beforeEach(() => {
     mockPostQuery.mockReset();
     mockGetQuery.mockReset();
+    mockDeleteQuery.mockReset();
     mockAppStoreGetState.mockReset();
   });
 
@@ -53,7 +54,7 @@ describe('dashboardsApi branch binding', () => {
         name: 'Новый',
         visibility: 'private',
         definition,
-        branch: { id: 35 },
+        branchId: 35,
       },
     });
   });
@@ -77,6 +78,16 @@ describe('dashboardsApi branch binding', () => {
         visibility: 'private',
         definition,
       },
+    });
+  });
+
+  it('deletes a dashboard by id without a branch parameter', async () => {
+    mockDeleteQuery.mockResolvedValue({ data: null, isError: false });
+
+    await deleteDashboard(14);
+
+    expect(mockDeleteQuery).toHaveBeenCalledWith({
+      url: 'api/v1/dashboards/14',
     });
   });
 

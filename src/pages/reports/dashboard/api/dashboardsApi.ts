@@ -74,8 +74,8 @@ export async function fetchDashboardById(id: number): Promise<BackendDashboardDt
 
 /**
  * POST /api/v1/dashboards
- * { name, visibility, definition: { preset: FIXED|CUSTOM, rows, cols, description }, branch?: { id } }
- * branch.id — текущий филиал шапки, чтобы дашборд попал в список этого филиала.
+ * { name, visibility, definition: { preset: FIXED|CUSTOM, rows, cols, description }, branchId? }
+ * branchId — текущий филиал шапки, чтобы дашборд попал в список этого филиала.
  */
 export async function createDashboard(
   body: BackendDashboardCreateBody,
@@ -87,7 +87,7 @@ export async function createDashboard(
   };
   const branchId = currentBranchId();
   if (branchId != null) {
-    payload.branch = { id: branchId };
+    payload.branchId = branchId;
   }
   const res = await postQuery<BackendDashboardDto, BackendDashboardCreateBody>({
     url: BASE,
