@@ -29,6 +29,11 @@ import {
 } from './fetchReportDomainEntityRecords';
 import { buildReportDomainAttributeContainsQuery } from './buildReportDomainAttributeContainsQuery';
 import {
+  isReportCompositeDisplayField,
+  reportCompositeDisplayBackendSearchQuery,
+  reportSearchHasCompositeDisplayParens,
+} from './reportCompositeDisplaySearch';
+import {
   isReportDomainScalarAttributeSearch,
   reportFieldAttributeLeaf,
 } from './reportFieldFilterKind';
@@ -36,6 +41,48 @@ import type { ReportVehicleLabelMaps } from './fetchVehicleFrontDataMaps';
 import { resolveNestedEntityValueLoadKind } from './reportNestedEntityValueOptions';
 import { REPORT_REFERENCE_LIST_PAGE_SIZE } from './reportReferencePageSize';
 import type { ReportFieldDefinition } from '../types/reportApiTypes';
+
+/** Добор страниц, пока подпись композита не наберёт обычный лимит списка. */
+const COMPOSITE_DISPLAY_PAREN_SEARCH_MAX_PAGES = 20;
+
+/**
+ * Поиск по «Алкозамок»/«ТС», когда в запросе есть скобки подписи.
+ * На бэк уходит текст без скобок, список сужается по видимой подписи.
+ */
+async function fetchCompositeDisplayParenValueOptions(
+  ref: string,
+  field: ReportFieldDefinition,
+  attr: string,
+  match: string,
+  labelMaps?: ReportVehicleLabelMaps,
+): Promise<Values> {
+  const backendQuery = reportCompositeDisplayBackendSearchQuery(match);
+  const matched: Values = [];
+  const seen = new Set<string>();
+
+  for (let page = 0; page < COMPOSITE_DISPLAY_PAREN_SEARCH_MAX_PAGES; page += 1) {
+    const records = await fetchReportDomainEntityRecords({
+      entityName: ref,
+      searchQuery: backendQuery,
+      page,
+      limit: REPORT_REFERENCE_LIST_PAGE_SIZE,
+    });
+    const pageValues = filterValuesBySubstring(
+      buildDomainListValuesForAttribute(ref, records, attr, labelMaps, field),
+      match,
+    );
+    for (const option of pageValues) {
+      const key = String(option.value);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      matched.push(option);
+      if (matched.length >= REPORT_REFERENCE_LIST_PAGE_SIZE) return matched;
+    }
+    if (records.length < REPORT_REFERENCE_LIST_PAGE_SIZE) break;
+  }
+
+  return matched;
+}
 
 /** Опции «Значение»: только подписи/значения с подстрокой поиска. */
 function filterValuesBySubstring(values: Values, searchQuery: string): Values {
@@ -158,6 +205,14 @@ export async function fetchReportNestedEntityValueOptions(
 
   // DeviceEvent / Vehicle / User / MonitoringDevice — page=0&size=25 + поиск по подстроке.
   if (isReportDomainListEntityName(ref) || ref === 'Driver') {
+    // Скобки есть только в клиентской подписи «Алкозамок»/«ТС»; match бэка их не содержит.
+    if (
+      match &&
+      isReportCompositeDisplayField(ref, field) &&
+      reportSearchHasCompositeDisplayParens(match)
+    ) {
+      return fetchCompositeDisplayParenValueOptions(ref, field, attr, match, labelMaps);
+    }
     const records = await fetchReportDomainEntityRecords({
       entityName: ref,
       searchQuery: match,
