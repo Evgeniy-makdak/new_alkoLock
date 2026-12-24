@@ -1173,14 +1173,17 @@ export function ReportComposeModal({
         branchIds: branchIds.length ? branchIds : undefined,
       });
       setSort(sortParams);
-      // Сохраняем savedReportId (открытие с дашборда) — иначе после «Сформировать»
-      // теряется связь с отчётом на дашборде и виджет остаётся со старой definition.
-      const previousSavedReportId =
-        reportGenerationStore.getState().queryContext?.savedReportId ?? savedReportIdRef.current;
-      const previousSavedReportEntityName =
-        reportGenerationStore.getState().queryContext?.savedReportEntityName ??
-        reportGenerationStore.getState().queryContext?.entityName ??
-        savedReportEntityNameRef.current;
+      // savedReportId оставляем только при «Редактировать»: иначе «Создать новый отчёт»
+      // поверх отчёта с дашборда продолжает обновлять исходный сохранённый отчёт.
+      const keepDashboardReportContext = mode === 'edit';
+      const previousSavedReportId = keepDashboardReportContext
+        ? reportGenerationStore.getState().queryContext?.savedReportId ?? savedReportIdRef.current
+        : undefined;
+      const previousSavedReportEntityName = keepDashboardReportContext
+        ? reportGenerationStore.getState().queryContext?.savedReportEntityName ??
+          reportGenerationStore.getState().queryContext?.entityName ??
+          savedReportEntityNameRef.current
+        : undefined;
       const columnHeaderLabels = buildReportColumnHeaderLabelsFromComposeFields(
         resolveComposeTableFieldsSelection(),
         queryBody.selectedFields,
@@ -1214,7 +1217,7 @@ export function ReportComposeModal({
         savedReportEntityName:
           previousSavedReportId != null ? previousSavedReportEntityName : undefined,
         savedDashboardId:
-          previousSavedReportId != null
+          keepDashboardReportContext && previousSavedReportId != null
             ? reportGenerationStore.getState().queryContext?.savedDashboardId ??
               savedDashboardIdRef.current
             : undefined,
@@ -1243,6 +1246,7 @@ export function ReportComposeModal({
     reportQueryErrorMessage,
     isSuperAdmin,
     selectedBranchOffices,
+    mode,
   ]);
 
   const handleFormReport = useCallback(async () => {
