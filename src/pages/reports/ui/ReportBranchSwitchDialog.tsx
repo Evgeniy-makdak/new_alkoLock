@@ -9,16 +9,16 @@ import composeStyles from './ReportComposeModal.module.scss';
 
 type ReportBranchSwitchDialogProps = {
   open: boolean;
-  busy?: boolean;
-  onReform: () => void;
-  onClear: () => void;
+  branchName: string;
+  onConfirm: () => void;
+  onCancel: () => void;
 };
 
 export function ReportBranchSwitchDialog({
   open,
-  busy = false,
-  onReform,
-  onClear,
+  branchName,
+  onConfirm,
+  onCancel,
 }: ReportBranchSwitchDialogProps) {
   const { t } = useTranslation();
 
@@ -26,21 +26,17 @@ export function ReportBranchSwitchDialog({
     <Popup
       isOpen={open}
       headerTitle={t('reports.branchSwitchTitle')}
-      toggleModal={() => undefined}
-      onCloseModal={() => undefined}
-      closeonClickSpace={false}
-      closeOnEscapeKey={false}
+      toggleModal={onCancel}
+      onCloseModal={onCancel}
       body={
-        <Typography variant="body1">{t('reports.branchSwitchMessage')}</Typography>
+        <Typography variant="body1">
+          {t('reports.branchSwitchMessage', { branchName })}
+        </Typography>
       }
       buttons={[
         <div key="actions" className={composeStyles.composeFooterButtons}>
-          <Button onClick={onReform} disabled={busy} isLoading={busy}>
-            {t('reports.formReport')}
-          </Button>
-          <Button onClick={onClear} disabled={busy}>
-            {t('reports.branchSwitchClearTable')}
-          </Button>
+          <Button onClick={onConfirm}>{t('common.yes')}</Button>
+          <Button onClick={onCancel}>{t('common.cancel')}</Button>
         </div>,
       ]}
     />

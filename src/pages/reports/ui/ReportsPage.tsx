@@ -21,14 +21,14 @@ import {
 } from '@mui/material';
 
 import { PageWrapper } from '@layout/page_wrapper';
+import {
+  applyNavbarBranchChange,
+  setNavbarBranchChangeGuard,
+} from '@features/nav_bar_branch_select/model/navbarBranchChangeGuard';
 import type { ReportExportFormat } from '@pages/reports/api/reportsApi';
 import { dashboardStore } from '@pages/reports/dashboard/model/dashboardStore';
 import { ReportsDashboardsPanel } from '@pages/reports/dashboard/ui/ReportsDashboardsPanel';
 import { hydrateReportsComposeFromOpenedQuery } from '@pages/reports/lib/hydrateReportsComposeFromOpenedQuery';
-import {
-  readReportQueryBranchId,
-  reformDisplayedReportForBranch,
-} from '@pages/reports/lib/reportBranchSwitch';
 import {
   clearTextSelectionOnDoubleClick,
   preventMultiClickTextSelection,
@@ -40,7 +40,7 @@ import { reportsStore } from '@pages/reports/model/reportsStore';
 import { createDefaultChartSpec } from '@pages/reports/types/chartSpec';
 import { TableHeaderEndToolbar } from '@shared/components/table_header_wrapper/ui/TableHeaderEndToolbar';
 import { getToolbarSecondaryButtonSx } from '@shared/lib/toolbarCircleAddButtonSx';
-import { appStore } from '@shared/model/app_store/AppStore';
+import { appStore, type SelectedBranchState } from '@shared/model/app_store/AppStore';
 import { Button, ButtonsType } from '@shared/ui/button';
 import { Refetch } from '@shared/ui/refetch/Refetch';
 import { ResetFilters } from '@shared/ui/reset_filters/ResetFilters';
@@ -89,20 +89,17 @@ export function ReportsPage() {
   const [saveFileDialogOpen, setSaveFileDialogOpen] = useState(false);
   const [exportFormat, setExportFormat] = useState<ReportExportFormat>('CSV');
   const [branchSwitchDialogOpen, setBranchSwitchDialogOpen] = useState(false);
-  const [branchSwitchBusy, setBranchSwitchBusy] = useState(false);
-  const prevBranchIdRef = useRef<number | null>(null);
-  const branchSwitchPendingRef = useRef(false);
-  const reportDisplayBranchRef = useRef<number | null>(null);
+  const [pendingBranchSwitch, setPendingBranchSwitch] = useState<SelectedBranchState | null>(
+    null,
+  );
+  const hasDisplayableReportRef = useRef(false);
+  const selectedBranchIdRef = useRef<SelectedBranchState['id'] | undefined>(undefined);
 
-  const authId = appStore((s) => s.authId);
   const selectedBranchId = appStore((s) => s.selectedBranchState?.id);
-  const isSuperAdmin = Number(authId) === 1;
-  const currentBranchId = Number(selectedBranchId);
-  const formedReportBranchId = queryContext
-    ? readReportQueryBranchId(queryContext.body, queryContext.entityName)
-    : null;
 
   const hasDisplayableReport = !!queryContext && !!lastResult;
+  hasDisplayableReportRef.current = hasDisplayableReport;
+  selectedBranchIdRef.current = selectedBranchId;
   const canSaveReportToFile = hasDisplayableReport && !isGenerating && !isExporting;
   const canRefreshReport = hasDisplayableReport && !isGenerating && !isExporting;
 
@@ -210,79 +207,30 @@ export function ReportsPage() {
   }, []);
 
   useEffect(() => {
-    const prevBranchId = prevBranchIdRef.current;
-    if (Number.isFinite(currentBranchId)) {
-      prevBranchIdRef.current = currentBranchId;
-    }
-
-    if (!hasDisplayableReport) {
-      branchSwitchPendingRef.current = false;
-      reportDisplayBranchRef.current = null;
-      setBranchSwitchDialogOpen(false);
-      return;
-    }
-    // Пока идёт формирование, филиал в body ещё старый — диалог откроем после завершения.
-    if (!isSuperAdmin || isGenerating || !Number.isFinite(currentBranchId)) return;
-
-    if (reportDisplayBranchRef.current == null) {
-      reportDisplayBranchRef.current = formedReportBranchId ?? currentBranchId;
-    }
-
-    const bodyBranchMismatch =
-      formedReportBranchId != null && formedReportBranchId !== currentBranchId;
-    const switchedWithoutBodyBranch =
-      formedReportBranchId == null &&
-      prevBranchId != null &&
-      prevBranchId !== currentBranchId;
-    const returnedToReportBranch = reportDisplayBranchRef.current === currentBranchId;
-    const branchMismatch =
-      !returnedToReportBranch && (bodyBranchMismatch || switchedWithoutBodyBranch);
-
-    if (returnedToReportBranch || formedReportBranchId === currentBranchId) {
-      branchSwitchPendingRef.current = false;
-      reportDisplayBranchRef.current = currentBranchId;
-    }
-
-    // На «Дашборды» смена филиала только переключает список дашбордов этого филиала.
-    if (isDashboardsTab) {
-      if (branchMismatch) branchSwitchPendingRef.current = true;
-      setBranchSwitchDialogOpen(false);
-      return;
-    }
-
-    if (branchMismatch || branchSwitchPendingRef.current) {
-      branchSwitchPendingRef.current = false;
+    setNavbarBranchChangeGuard((next) => {
+      if (!hasDisplayableReportRef.current) return false;
+      if (String(next.id) === String(selectedBranchIdRef.current ?? '')) return false;
+      setPendingBranchSwitch(next);
       setBranchSwitchDialogOpen(true);
-      return;
-    }
-    if (formedReportBranchId === currentBranchId) {
-      setBranchSwitchDialogOpen(false);
-    }
-  }, [
-    currentBranchId,
-    formedReportBranchId,
-    hasDisplayableReport,
-    isDashboardsTab,
-    isGenerating,
-    isSuperAdmin,
-  ]);
+      return true;
+    });
+    return () => setNavbarBranchChangeGuard(null);
+  }, []);
 
-  const handleBranchSwitchReform = useCallback(async () => {
-    if (!Number.isFinite(currentBranchId) || branchSwitchBusy) return;
-    setBranchSwitchBusy(true);
-    try {
-      const reformed = await reformDisplayedReportForBranch(currentBranchId);
-      if (reformed) setBranchSwitchDialogOpen(false);
-    } finally {
-      setBranchSwitchBusy(false);
-    }
-  }, [branchSwitchBusy, currentBranchId]);
-
-  const handleBranchSwitchClear = useCallback(() => {
-    if (branchSwitchBusy) return;
-    handleResetFilters();
+  const handleBranchSwitchCancel = useCallback(() => {
+    setPendingBranchSwitch(null);
     setBranchSwitchDialogOpen(false);
-  }, [branchSwitchBusy, handleResetFilters]);
+  }, []);
+
+  const handleBranchSwitchConfirm = useCallback(() => {
+    if (!pendingBranchSwitch) return;
+    const generation = reportGenerationStore.getState();
+    if (generation.isGenerating) generation.abortRun();
+    handleResetFilters();
+    applyNavbarBranchChange(pendingBranchSwitch);
+    setPendingBranchSwitch(null);
+    setBranchSwitchDialogOpen(false);
+  }, [handleResetFilters, pendingBranchSwitch]);
 
   const isCompactHeader = isMobile || isTablet;
 
@@ -453,12 +401,10 @@ export function ReportsPage() {
       />
 
       <ReportBranchSwitchDialog
-        open={branchSwitchDialogOpen && !isDashboardsTab}
-        busy={branchSwitchBusy || isGenerating}
-        onReform={() => {
-          void handleBranchSwitchReform();
-        }}
-        onClear={handleBranchSwitchClear}
+        open={branchSwitchDialogOpen}
+        branchName={pendingBranchSwitch?.name ?? ''}
+        onConfirm={handleBranchSwitchConfirm}
+        onCancel={handleBranchSwitchCancel}
       />
     </>
   );
