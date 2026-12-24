@@ -96,6 +96,7 @@ export function ReportsPage() {
     null,
   );
   const hasDisplayableReportRef = useRef(false);
+  const isDashboardsTabRef = useRef(false);
   const selectedBranchIdRef = useRef<SelectedBranchState['id'] | undefined>(undefined);
 
   const selectedBranchId = appStore((s) => s.selectedBranchState?.id);
@@ -108,6 +109,7 @@ export function ReportsPage() {
         ? openedSavedReportName?.trim() || ''
         : '';
   hasDisplayableReportRef.current = hasDisplayableReport;
+  isDashboardsTabRef.current = isDashboardsTab;
   selectedBranchIdRef.current = selectedBranchId;
   const canSaveReportToFile = hasDisplayableReport && !isGenerating && !isExporting;
   const canRefreshReport = hasDisplayableReport && !isGenerating && !isExporting;
@@ -217,6 +219,8 @@ export function ReportsPage() {
 
   useEffect(() => {
     setNavbarBranchChangeGuard((next) => {
+      // Модалка только если отчёт открыт в основном окне вкладки «Отчёты».
+      if (isDashboardsTabRef.current) return false;
       if (!hasDisplayableReportRef.current) return false;
       if (String(next.id) === String(selectedBranchIdRef.current ?? '')) return false;
       setPendingBranchSwitch(next);
@@ -419,7 +423,7 @@ export function ReportsPage() {
       />
 
       <ReportBranchSwitchDialog
-        open={branchSwitchDialogOpen}
+        open={branchSwitchDialogOpen && !isDashboardsTab}
         branchName={pendingBranchSwitch?.name ?? ''}
         onConfirm={handleBranchSwitchConfirm}
         onCancel={handleBranchSwitchCancel}
