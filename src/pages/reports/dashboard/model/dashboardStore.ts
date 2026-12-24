@@ -46,6 +46,7 @@ import type {
   DashboardWidgetBinding,
   ReportDashboard,
   ReportDashboardAllotment,
+  ReportDashboardAllotmentDefinition,
   ReportsWorkspaceTab,
 } from '../types';
 
@@ -179,6 +180,41 @@ function decorateDashboardForStore(
 
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
+}
+
+function readSavedReportDefinition(definition: unknown): Record<string, unknown> | null {
+  if (definition && typeof definition === 'object' && !Array.isArray(definition)) {
+    return definition as Record<string, unknown>;
+  }
+  if (typeof definition !== 'string' || !definition.trim()) return null;
+  try {
+    const parsed = JSON.parse(definition) as unknown;
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/** Пустые необязательные массивы не отправляем в PUT definition. */
+function omitEmptyDefinitionArrays<T extends Record<string, unknown>>(definition: T): T {
+  const next = { ...definition };
+  for (const key of [
+    'groupBy',
+    'having',
+    'havingConnects',
+    'havingGroupConnections',
+    'logicConnects',
+    'groupConnections',
+  ]) {
+    const value = next[key];
+    if (Array.isArray(value) && value.length === 0) {
+      delete next[key];
+    }
+  }
+  return next;
 }
 
 /** Права на дашборд → бэк: отозвать убранных, выдать добавленным и изменённым. */
@@ -329,12 +365,11 @@ export const dashboardStore = create<DashboardState>((set, get) => ({
     try {
       const existing = await fetchSavedReportById(reportId);
       name = existing.name?.trim() || name || ctx.entityName;
+      const existingDefinition = readSavedReportDefinition(existing.definition);
       // entityName в GET почти всегда только в definition — без него в PUT → 409.
       const existingDefinitionEntity =
-        existing.definition &&
-        typeof existing.definition === 'object' &&
-        typeof (existing.definition as { entityName?: unknown }).entityName === 'string'
-          ? String((existing.definition as { entityName?: string }).entityName).trim()
+        typeof existingDefinition?.entityName === 'string'
+          ? existingDefinition.entityName.trim()
           : '';
       const existingEntityName =
         ctx.savedReportEntityName?.trim() ||
@@ -345,11 +380,9 @@ export const dashboardStore = create<DashboardState>((set, get) => ({
         ctx.savedDashboardId ?? get().fullReportReturnDashboardId ?? undefined;
       // pageableDto обязателен в PUT definition; без sort → 500 на бэке.
       const existingPageable =
-        existing.definition &&
-        typeof existing.definition === 'object' &&
-        (existing.definition as { pageableDto?: unknown }).pageableDto &&
-        typeof (existing.definition as { pageableDto?: unknown }).pageableDto === 'object'
-          ? ((existing.definition as { pageableDto: Record<string, unknown> }).pageableDto)
+        existingDefinition?.pageableDto &&
+        typeof existingDefinition.pageableDto === 'object'
+          ? (existingDefinition.pageableDto as Record<string, unknown>)
           : null;
       const pageableDto = existingPageable
         ? {
@@ -376,16 +409,20 @@ export const dashboardStore = create<DashboardState>((set, get) => ({
           return filter.values.every((value) => value !== '' && value != null);
         }),
       };
-      const definition = {
+      const definitionEntityName =
+        existingEntityName && entityName === existingEntityName && existingDefinitionEntity
+          ? existingDefinitionEntity
+          : entityName;
+      const definition = omitEmptyDefinitionArrays({
         ...buildAllotmentDefinitionFromWidget({
           title: name,
-          entityName,
+          entityName: definitionEntityName,
           body: definitionBody,
           preferredViewMode,
         }),
-        entityName,
+        entityName: definitionEntityName,
         pageableDto,
-      };
+      });
 
       if (existingEntityName && entityName !== existingEntityName) {
         if (!sourceDashboardId) {
@@ -416,14 +453,13 @@ export const dashboardStore = create<DashboardState>((set, get) => ({
           throw new Error('Не удалось определить дашборд для переноса отчёта');
         }
 
-        const previousDefinition =
-          existing.definition && typeof existing.definition === 'object'
-            ? {
-                ...existing.definition,
-                entityName: existingEntityName,
-                pageableDto,
-              }
-            : null;
+        const previousDefinition = existingDefinition
+          ? ({
+              ...existingDefinition,
+              entityName: existingEntityName,
+              pageableDto,
+            } as ReportDashboardAllotmentDefinition)
+          : null;
         if (!previousDefinition) {
           throw new Error('Не удалось получить параметры исходного отчёта для замены сущности');
         }
@@ -582,13 +618,9 @@ export const dashboardStore = create<DashboardState>((set, get) => ({
         entityName,
         definition,
       });
-    } catch (error) {
-      enqueueSnackbar(
-        error instanceof Error && error.message
-          ? error.message
-          : 'Не удалось сохранить изменения отчёта на дашборде',
-        { variant: 'warning' },
-      );
+    } catch {
+      // «Сформировать» уже выполнено. Фоновая запись definition на дашборд
+      // не должна показывать предупреждение на вкладке «Отчёты».
     }
   },
 

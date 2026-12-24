@@ -91,6 +91,8 @@ export function ReportsPage() {
   const [branchSwitchDialogOpen, setBranchSwitchDialogOpen] = useState(false);
   const [branchSwitchBusy, setBranchSwitchBusy] = useState(false);
   const prevBranchIdRef = useRef<number | null>(null);
+  const branchSwitchPendingRef = useRef(false);
+  const reportDisplayBranchRef = useRef<number | null>(null);
 
   const authId = appStore((s) => s.authId);
   const selectedBranchId = appStore((s) => s.selectedBranchState?.id);
@@ -214,11 +216,17 @@ export function ReportsPage() {
     }
 
     if (!hasDisplayableReport) {
+      branchSwitchPendingRef.current = false;
+      reportDisplayBranchRef.current = null;
       setBranchSwitchDialogOpen(false);
       return;
     }
     // Пока идёт формирование, филиал в body ещё старый — диалог откроем после завершения.
     if (!isSuperAdmin || isGenerating || !Number.isFinite(currentBranchId)) return;
+
+    if (reportDisplayBranchRef.current == null) {
+      reportDisplayBranchRef.current = formedReportBranchId ?? currentBranchId;
+    }
 
     const bodyBranchMismatch =
       formedReportBranchId != null && formedReportBranchId !== currentBranchId;
@@ -226,8 +234,24 @@ export function ReportsPage() {
       formedReportBranchId == null &&
       prevBranchId != null &&
       prevBranchId !== currentBranchId;
+    const returnedToReportBranch = reportDisplayBranchRef.current === currentBranchId;
+    const branchMismatch =
+      !returnedToReportBranch && (bodyBranchMismatch || switchedWithoutBodyBranch);
 
-    if (bodyBranchMismatch || switchedWithoutBodyBranch) {
+    if (returnedToReportBranch || formedReportBranchId === currentBranchId) {
+      branchSwitchPendingRef.current = false;
+      reportDisplayBranchRef.current = currentBranchId;
+    }
+
+    // На «Дашборды» смена филиала только переключает список дашбордов этого филиала.
+    if (isDashboardsTab) {
+      if (branchMismatch) branchSwitchPendingRef.current = true;
+      setBranchSwitchDialogOpen(false);
+      return;
+    }
+
+    if (branchMismatch || branchSwitchPendingRef.current) {
+      branchSwitchPendingRef.current = false;
       setBranchSwitchDialogOpen(true);
       return;
     }
@@ -238,6 +262,7 @@ export function ReportsPage() {
     currentBranchId,
     formedReportBranchId,
     hasDisplayableReport,
+    isDashboardsTab,
     isGenerating,
     isSuperAdmin,
   ]);
@@ -428,7 +453,7 @@ export function ReportsPage() {
       />
 
       <ReportBranchSwitchDialog
-        open={branchSwitchDialogOpen}
+        open={branchSwitchDialogOpen && !isDashboardsTab}
         busy={branchSwitchBusy || isGenerating}
         onReform={() => {
           void handleBranchSwitchReform();
