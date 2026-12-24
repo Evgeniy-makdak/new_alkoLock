@@ -1,11 +1,10 @@
 import { useTranslation } from 'react-i18next';
 
-import { Typography } from '@mui/material';
+import { Stack, Typography } from '@mui/material';
 
+import { ButtonFormWrapper } from '@shared/components/button_form_wrapper/ButtonFormWrapper';
 import { Button } from '@shared/ui/button';
 import { Popup } from '@shared/ui/popup';
-
-import composeStyles from './ReportComposeModal.module.scss';
 
 type ReportBranchSwitchDialogProps = {
   open: boolean;
@@ -29,16 +28,16 @@ export function ReportBranchSwitchDialog({
       toggleModal={onCancel}
       onCloseModal={onCancel}
       body={
-        <Typography variant="body1">
-          {t('reports.branchSwitchMessage', { branchName })}
-        </Typography>
+        <Stack gap={2}>
+          <Typography variant="body1">
+            {t('reports.branchSwitchMessage', { branchName })}
+          </Typography>
+          <ButtonFormWrapper>
+            <Button onClick={onConfirm}>{t('common.yes')}</Button>
+            <Button onClick={onCancel}>{t('common.cancel')}</Button>
+          </ButtonFormWrapper>
+        </Stack>
       }
-      buttons={[
-        <div key="actions" className={composeStyles.composeFooterButtons}>
-          <Button onClick={onConfirm}>{t('common.yes')}</Button>
-          <Button onClick={onCancel}>{t('common.cancel')}</Button>
-        </div>,
-      ]}
     />
   );
 }
