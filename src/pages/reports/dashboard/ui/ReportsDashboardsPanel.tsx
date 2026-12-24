@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import AddIcon from '@mui/icons-material/Add';
@@ -54,10 +54,18 @@ export function ReportsDashboardsPanel() {
   const [deleting, setDeleting] = useState(false);
   // Как в EventsHistory: стрелка без активной сортировки — только при наведении.
   const [sortHovered, setSortHovered] = useState(false);
+  const branchEffectReadyRef = useRef(false);
 
   useEffect(() => {
+    // Смена филиала: закрыть дашборд прошлого филиала и показать список нового.
+    // Первый заход не закрываем — иначе возврат из полного отчёта сбросит открытый дашборд.
+    if (branchEffectReadyRef.current) {
+      closeEditor();
+    } else {
+      branchEffectReadyRef.current = true;
+    }
     void loadList();
-  }, [loadList, selectedBranchId]);
+  }, [loadList, selectedBranchId, closeEditor]);
 
   const editing = useMemo(() => {
     if (!editorOpen) return null;

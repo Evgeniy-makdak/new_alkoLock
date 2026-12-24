@@ -647,7 +647,13 @@ export const dashboardStore = create<DashboardState>((set, get) => ({
         decorateDashboardForStore(item, layoutPreferences, columnHeaderLabelSnapshots),
       );
       // Редактор открыт: list() лёгкий — догрузить виджеты/права только для текущего.
+      // Если открытый дашборд не входит в список текущего филиала, редактор закрываем.
       if (editorOpen && selectedId) {
+        const belongsToCurrentBranch = items.some((item) => item.id === selectedId);
+        if (!belongsToCurrentBranch) {
+          set({ items, loading: false, editorOpen: false, selectedId: null });
+          return;
+        }
         const hydrated = await localDashboardRepository.getById(selectedId);
         if (hydrated) {
           const decorated = decorateDashboardForStore(
@@ -655,9 +661,7 @@ export const dashboardStore = create<DashboardState>((set, get) => ({
             layoutPreferences,
             columnHeaderLabelSnapshots,
           );
-          items = items.some((item) => item.id === selectedId)
-            ? items.map((item) => (item.id === selectedId ? decorated : item))
-            : [...items, decorated];
+          items = items.map((item) => (item.id === selectedId ? decorated : item));
         }
       }
       set({ items, loading: false });
