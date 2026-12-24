@@ -23,6 +23,7 @@ import {
 import { PageWrapper } from '@layout/page_wrapper';
 import {
   applyNavbarBranchChange,
+  restoreNavbarBranchSelect,
   setNavbarBranchChangeGuard,
 } from '@features/nav_bar_branch_select/model/navbarBranchChangeGuard';
 import type { ReportExportFormat } from '@pages/reports/api/reportsApi';
@@ -220,6 +221,7 @@ export function ReportsPage() {
   const handleBranchSwitchCancel = useCallback(() => {
     setPendingBranchSwitch(null);
     setBranchSwitchDialogOpen(false);
+    restoreNavbarBranchSelect();
   }, []);
 
   const handleBranchSwitchConfirm = useCallback(() => {

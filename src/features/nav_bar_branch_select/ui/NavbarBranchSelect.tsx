@@ -23,7 +23,7 @@ export const NavbarBranchSelect: FC<NavbarBranchSelectProps> = ({
 }) => {
   const { t } = useTranslation();
   const label = t('nav.branch');
-  const { isGlobalAdmin, onChangeBranch, value } = useNavbarBranchSelect();
+  const { isGlobalAdmin, onChangeBranch, value, selectRestoreKey } = useNavbarBranchSelect();
   const isMobile = useMediaQuery('(max-width: 768px)');
   const isTablet = useMediaQuery('(min-width: 769px) and (max-width: 1024px)');
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
@@ -82,6 +82,7 @@ export const NavbarBranchSelect: FC<NavbarBranchSelectProps> = ({
           }}>
           <div style={{ padding: '16px' }}>
             <BranchSelect
+              key={selectRestoreKey}
               value={value}
               disabled={!isGlobalAdmin}
               setValueStore={handleChangeBranch}
@@ -100,6 +101,7 @@ export const NavbarBranchSelect: FC<NavbarBranchSelectProps> = ({
 
   return (
     <BranchSelect
+      key={selectRestoreKey}
       value={value}
       disabled={!isGlobalAdmin}
       setValueStore={onChangeBranch}
