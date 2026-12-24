@@ -789,7 +789,7 @@ export function ReportsResultsView() {
             </>
           )}
         </div>
-      ) : isGenerating && !lastResult ? (
+      ) : (isGenerating || isLoadingPage) && !lastResult ? (
         <Box className={styles.chartsLoading}>
           <CircularProgress size={48} />
         </Box>

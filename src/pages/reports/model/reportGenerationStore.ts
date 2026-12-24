@@ -41,6 +41,8 @@ export type ReportQueryContext = {
    * ID сохранённого отчёта, если его открыли из дашборда.
    */
   savedReportId?: number;
+  /** Название сохранённого отчёта для шапки полного отчёта. */
+  savedReportName?: string;
   /** Исходная сущность сохранённого отчёта, неизменная во время edit до нового сохранения. */
   savedReportEntityName?: string;
   /** Дашборд, откуда был открыт отчёт; нужен при перепривязке после смены сущности. */
@@ -93,6 +95,8 @@ type ReportGenerationState = {
   runStartedAt: number | null;
   lastResult: ReportQueryResponse | null;
   queryContext: ReportQueryContext | null;
+  /** Название открываемого сохранённого отчёта, пока queryContext ещё не выставлен. */
+  openedSavedReportName: string | null;
   pagination: { page: number; pageSize: number };
   sort: string[];
   setSort: (sort: string[]) => void;
@@ -107,6 +111,8 @@ type ReportGenerationState = {
   completeError: (message: string) => void;
   finishCancelled: () => void;
   clearResults: () => void;
+  /** Сразу убрать текущий полный отчёт и показать загрузку перед открытием другого. */
+  beginOpenDashboardFullReport: () => void;
   exportDisplayedReport: (format: ReportExportFormat, fileName?: string) => Promise<boolean>;
   loadReportPage: (page: number, pageSize: number) => Promise<void>;
   /**
@@ -136,6 +142,7 @@ export const reportGenerationStore = create<ReportGenerationState>()((set, get) 
   runStartedAt: null,
   lastResult: null,
   queryContext: null,
+  openedSavedReportName: null,
   pagination: { page: 0, pageSize: DEFAULT_REPORT_PAGE_SIZE },
   sort: [] as string[],
 
@@ -155,6 +162,7 @@ export const reportGenerationStore = create<ReportGenerationState>()((set, get) 
     set({
       lastResult: null,
       queryContext: null,
+      openedSavedReportName: null,
       pagination: { page: 0, pageSize: get().pagination.pageSize },
       sort: [] as string[],
       chartExhausted: false,
@@ -200,7 +208,12 @@ export const reportGenerationStore = create<ReportGenerationState>()((set, get) 
     }));
   },
 
-  setQueryContext: (context) => set({ queryContext: context }),
+  setQueryContext: (context) =>
+    set({
+      queryContext: context,
+      openedSavedReportName:
+        context?.savedReportId != null ? context.savedReportName?.trim() || null : null,
+    }),
 
   setPagination: (patch) => {
     const current = get().pagination;
@@ -285,10 +298,30 @@ export const reportGenerationStore = create<ReportGenerationState>()((set, get) 
     set({
       lastResult: null,
       queryContext: null,
+      openedSavedReportName: null,
       pagination: { page: 0, pageSize: get().pagination.pageSize },
       sort: [],
       chartExhausted: false,
       isExporting: false,
+    });
+  },
+
+  beginOpenDashboardFullReport: () => {
+    reportPageRequestSeq += 1;
+    reportFetchAbortController?.abort();
+    reportFetchAbortController = null;
+    reportExportRequestSeq += 1;
+    set({
+      lastResult: null,
+      queryContext: null,
+      openedSavedReportName: null,
+      pagination: { page: 0, pageSize: get().pagination.pageSize },
+      sort: [],
+      chartExhausted: false,
+      isExporting: false,
+      isGenerating: false,
+      isAppendingChart: false,
+      isLoadingPage: true,
     });
   },
 
@@ -436,7 +469,6 @@ export const reportGenerationStore = create<ReportGenerationState>()((set, get) 
         branchIds: queryContext.branchIds,
       });
       if (requestSeq !== reportPageRequestSeq) {
-        set({ isLoadingPage: false });
         return;
       }
       get().completeSuccess(result);

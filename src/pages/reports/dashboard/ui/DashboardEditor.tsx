@@ -40,6 +40,7 @@ export function DashboardEditor({ dashboard, onBack }: Props) {
   const saveReportAndLink = dashboardStore((s) => s.saveReportAndLink);
   const currentAccessLevel = dashboardStore((s) => s.currentAccessLevel);
   const storeError = dashboardStore((s) => s.error);
+  const currentSavedReportId = reportGenerationStore((s) => s.queryContext?.savedReportId);
   const [accessOpen, setAccessOpen] = useState(false);
   const [savedReportsOpen, setSavedReportsOpen] = useState(false);
   const [pendingWidget, setPendingWidget] = useState<DashboardWidgetBinding | null>(null);
@@ -50,6 +51,15 @@ export function DashboardEditor({ dashboard, onBack }: Props) {
   const level = currentAccessLevel(dashboard);
   const canEdit = level === 'owner' || level === 'edit';
   const canManageAccess = level === 'owner';
+  const addedReportIds = useMemo(
+    () =>
+      dashboard.layout.cells
+        .map((cell) => cell.widget?.reportId)
+        .filter((reportId): reportId is number => reportId != null),
+    [dashboard.layout.cells],
+  );
+  const currentReportAlreadyBound =
+    currentSavedReportId != null && addedReportIds.includes(currentSavedReportId);
 
   const gridStyle = useMemo(
     () => ({
@@ -126,6 +136,12 @@ export function DashboardEditor({ dashboard, onBack }: Props) {
     if (!canEdit) return;
     const ctx = reportGenerationStore.getState().queryContext;
     if (!ctx) return;
+    if (
+      ctx.savedReportId != null &&
+      dashboard.layout.cells.some((cell) => cell.widget?.reportId === ctx.savedReportId)
+    ) {
+      return;
+    }
     setLinkError(null);
 
     // На будущее: вкладка «Отчёты» открыла уже сохранённый отчёт.
@@ -147,7 +163,7 @@ export function DashboardEditor({ dashboard, onBack }: Props) {
       preferredViewMode: viewMode,
       chartSpec: viewMode === 'chart' ? (ctx.chartSpec ?? chartSpec) : undefined,
     });
-  }, [canEdit, dashboard.id, linkReportToDashboard]);
+  }, [canEdit, dashboard.id, dashboard.layout.cells, linkReportToDashboard]);
 
   return (
     <div className={styles.editorRoot}>
@@ -269,6 +285,7 @@ export function DashboardEditor({ dashboard, onBack }: Props) {
             key={cell.id}
             cell={cell}
             canEdit={canEdit}
+            currentReportAlreadyBound={currentReportAlreadyBound}
             onBindCurrentReport={() => void bindCurrentReport()}
             onPickSavedReport={() => {
               setLinkError(null);
@@ -296,6 +313,7 @@ export function DashboardEditor({ dashboard, onBack }: Props) {
       />
       <DashboardSavedReportsDialog
         open={savedReportsOpen}
+        addedReportIds={addedReportIds}
         onSelect={(reportId) => linkReportToDashboard(dashboard.id, reportId)}
         onClose={() => setSavedReportsOpen(false)}
       />

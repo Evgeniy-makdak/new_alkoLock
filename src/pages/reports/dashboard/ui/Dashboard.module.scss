@@ -189,6 +189,12 @@
   min-height: 0;
 }
 
+.cellBodyLoading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .cellEmptyHint {
   margin: auto;
   text-align: center;

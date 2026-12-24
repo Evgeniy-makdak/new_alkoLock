@@ -23,13 +23,20 @@ import type { ReportDashboardAllotmentReport } from '../types';
 
 type Props = {
   open: boolean;
+  addedReportIds?: number[];
   /** @returns текст ошибки или null, если отчёт привязан. */
   onSelect: (reportId: number) => Promise<string | null>;
   onClose: () => void;
 };
 
 /** Выбор уже сохранённого отчёта для привязки к дашборду (без создания копии). */
-export function DashboardSavedReportsDialog({ open, onSelect, onClose }: Props) {
+export function DashboardSavedReportsDialog({
+  open,
+  addedReportIds = [],
+  onSelect,
+  onClose,
+}: Props) {
+  const addedReportIdSet = useMemo(() => new Set(addedReportIds), [addedReportIds]);
   const { t } = useTranslation();
   const [reports, setReports] = useState<ReportDashboardAllotmentReport[]>([]);
   const [loading, setLoading] = useState(false);
@@ -79,6 +86,7 @@ export function DashboardSavedReportsDialog({ open, onSelect, onClose }: Props) 
   }, [reports, query]);
 
   const handleSelect = async (reportId: number) => {
+    if (addedReportIdSet.has(reportId)) return;
     setBusyId(reportId);
     setError(null);
     try {
@@ -130,17 +138,37 @@ export function DashboardSavedReportsDialog({ open, onSelect, onClose }: Props) 
           </Typography>
         ) : (
           <List dense disablePadding sx={{ maxHeight: 360, overflow: 'auto' }}>
-            {filtered.map((report) => (
-              <ListItemButton
-                key={report.id}
-                disabled={busyId != null}
-                onClick={() => void handleSelect(report.id)}>
-                <ListItemText
-                  primary={report.name || resolveReportEntityName(report)}
-                  secondary={resolveReportEntityName(report)}
-                />
-              </ListItemButton>
-            ))}
+            {filtered.map((report) => {
+              const alreadyAdded = addedReportIdSet.has(report.id);
+              return (
+                <ListItemButton
+                  key={report.id}
+                  disabled={busyId != null || alreadyAdded}
+                  onClick={() => void handleSelect(report.id)}
+                  sx={{ position: 'relative', alignItems: 'flex-start', pr: alreadyAdded ? 1 : 2 }}>
+                  <ListItemText
+                    primary={report.name || resolveReportEntityName(report)}
+                    secondary={resolveReportEntityName(report)}
+                    sx={alreadyAdded ? { pb: 1.5 } : undefined}
+                  />
+                  {alreadyAdded ? (
+                    <Typography
+                      sx={{
+                        position: 'absolute',
+                        right: 8,
+                        bottom: 4,
+                        fontSize: 10,
+                        lineHeight: 1.2,
+                        color: 'text.secondary',
+                      }}>
+                      {t('reports.dashboard.reportAlreadyAdded', {
+                        defaultValue: 'Отчет уже добавлен',
+                      })}
+                    </Typography>
+                  ) : null}
+                </ListItemButton>
+              );
+            })}
           </List>
         )}
       </DialogContent>

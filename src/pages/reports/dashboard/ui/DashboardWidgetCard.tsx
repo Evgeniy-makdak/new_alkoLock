@@ -45,6 +45,7 @@ const WIDGET_PAGE_SIZE = 25;
 type Props = {
   cell: DashboardCell;
   canEdit: boolean;
+  currentReportAlreadyBound?: boolean;
   onBindCurrentReport: () => void;
   onPickSavedReport: () => void;
   onClear: () => void;
@@ -53,12 +54,14 @@ type Props = {
 export function DashboardWidgetCard({
   cell,
   canEdit,
+  currentReportAlreadyBound = false,
   onBindCurrentReport,
   onPickSavedReport,
   onClear,
 }: Props) {
   const { t } = useTranslation();
   const hasCurrentReport = reportGenerationStore((s) => !!s.queryContext);
+  const canBindCurrentReport = hasCurrentReport && !currentReportAlreadyBound;
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -254,43 +257,53 @@ export function DashboardWidgetCard({
       ? normalizeChartSpec(widget.chartSpec)
       : reportsStore.getState().chartSpec;
     const binding = widget;
+    const originDashboardId = dashboardStore.getState().selectedId;
+    // Сразу убрать предыдущий полный отчёт: иначе на вкладке сначала виден старый результат.
+    reportGenerationStore.getState().beginOpenDashboardFullReport();
+    const savedReportName = (binding.title || binding.entityName || '').trim();
+    if (savedReportName) {
+      reportGenerationStore.setState({ openedSavedReportName: savedReportName });
+    }
+    reportsStore.getState().setViewMode(viewMode);
+    if (viewMode === 'chart') {
+      reportsStore.getState().setChartSpec(chartSpec);
+    }
+    if (originDashboardId) {
+      dashboardStore.getState().setFullReportReturnDashboardId(originDashboardId);
+    }
+    dashboardStore.getState().setWorkspaceTab('reports');
     void (async () => {
-      // Подписи/порядок как у исходного отчёта: alias из definition + metadata.
-      const columnHeaderLabels = await resolveOpenReportColumnHeaderLabels(
-        binding.entityName,
-        binding.body,
-        binding.columnHeaderLabels,
-      );
-      const originDashboardId = dashboardStore.getState().selectedId;
-      // Compose-store: сущность/фильтры/состав — иначе «Редактировать» как пустой create.
-      await hydrateReportsComposeFromOpenedQuery({
-        entityName: binding.entityName,
-        body: binding.body,
-        columnHeaderLabels,
-        sort: binding.sort ?? [],
-      });
-      reportGenerationStore.getState().setQueryContext({
-        entityName: binding.entityName,
-        body: binding.body,
-        sort: binding.sort ?? [],
-        branchIds: binding.branchIds,
-        columnHeaderLabels,
-        branchOffices: binding.branchOffices,
-        chartSpec: viewMode === 'chart' ? chartSpec : undefined,
-        savedReportId: binding.reportId,
-        savedReportEntityName: binding.entityName,
-        savedDashboardId: originDashboardId ?? undefined,
-      });
-      reportsStore.getState().setViewMode(viewMode);
-      if (viewMode === 'chart') {
-        reportsStore.getState().setChartSpec(chartSpec);
+      try {
+        // Подписи/порядок как у исходного отчёта: alias из definition + metadata.
+        const columnHeaderLabels = await resolveOpenReportColumnHeaderLabels(
+          binding.entityName,
+          binding.body,
+          binding.columnHeaderLabels,
+        );
+        // Compose-store: сущность/фильтры/состав — иначе «Редактировать» как пустой create.
+        await hydrateReportsComposeFromOpenedQuery({
+          entityName: binding.entityName,
+          body: binding.body,
+          columnHeaderLabels,
+          sort: binding.sort ?? [],
+        });
+        reportGenerationStore.getState().setQueryContext({
+          entityName: binding.entityName,
+          body: binding.body,
+          sort: binding.sort ?? [],
+          branchIds: binding.branchIds,
+          columnHeaderLabels,
+          branchOffices: binding.branchOffices,
+          chartSpec: viewMode === 'chart' ? chartSpec : undefined,
+          savedReportId: binding.reportId,
+          savedReportName: (binding.title || binding.entityName || '').trim() || undefined,
+          savedReportEntityName: binding.entityName,
+          savedDashboardId: originDashboardId ?? undefined,
+        });
+        await reportGenerationStore.getState().loadReportPage(0, DEFAULT_REPORT_PAGE_SIZE);
+      } catch {
+        reportGenerationStore.setState({ isLoadingPage: false });
       }
-      void reportGenerationStore.getState().loadReportPage(0, DEFAULT_REPORT_PAGE_SIZE);
-      // Запомнить родительский дашборд — стрелка «назад» на вкладке «Отчёты».
-      if (originDashboardId) {
-        dashboardStore.getState().setFullReportReturnDashboardId(originDashboardId);
-      }
-      dashboardStore.getState().setWorkspaceTab('reports');
     })();
   }, [widget]);
 
@@ -311,7 +324,11 @@ export function DashboardWidgetCard({
   return (
     <div className={`${styles.cell} ${empty ? '' : styles.cellFilled}`}>
       <div className={styles.cellHeader}>
-        <Typography variant="subtitle2" noWrap title={headerTitle}>
+        <Typography
+          variant="subtitle2"
+          noWrap
+          title={headerTitle}
+          sx={widget ? { fontSize: '1.2rem' } : undefined}>
           {headerTitle}
         </Typography>
         <Box sx={{ display: 'inline-flex', gap: 0.5 }}>
@@ -345,18 +362,22 @@ export function DashboardWidgetCard({
           {canEdit && !widget ? (
             <Tooltip
               title={
-                hasCurrentReport
-                  ? t('reports.dashboard.bindCurrent', {
-                      defaultValue: 'Привязать текущий отчёт',
+                currentReportAlreadyBound
+                  ? t('reports.dashboard.reportAlreadyAdded', {
+                      defaultValue: 'Отчет уже добавлен',
                     })
-                  : t('reports.dashboard.bindNeedReport', {
-                      defaultValue: 'Сначала сформируйте отчёт во вкладке «Отчёты»',
-                    })
+                  : hasCurrentReport
+                    ? t('reports.dashboard.bindCurrent', {
+                        defaultValue: 'Привязать текущий отчёт',
+                      })
+                    : t('reports.dashboard.bindNeedReport', {
+                        defaultValue: 'Сначала сформируйте отчёт во вкладке «Отчёты»',
+                      })
               }>
               <span>
                 <IconButton
                   size="small"
-                  disabled={!hasCurrentReport}
+                  disabled={!canBindCurrentReport}
                   onClick={onBindCurrentReport}
                   aria-label={t('reports.dashboard.bindCurrent', {
                     defaultValue: 'Привязать текущий отчёт',
@@ -389,7 +410,10 @@ export function DashboardWidgetCard({
           </Typography>
         </div>
       ) : null}
-      <div className={styles.cellBody} ref={scrollRef} onScroll={handleScroll}>
+      <div
+        className={`${styles.cellBody} ${loading ? styles.cellBodyLoading : ''}`}
+        ref={scrollRef}
+        onScroll={handleScroll}>
         {empty ? (
           <div className={styles.cellEmptyHint}>
             <Typography variant="body2" sx={{ mb: 1 }}>
@@ -401,7 +425,7 @@ export function DashboardWidgetCard({
               <Box sx={{ display: 'flex', gap: 1, justifyContent: 'center', flexWrap: 'wrap' }}>
                 <Button
                   typeButton={ButtonsType.action}
-                  disabled={!hasCurrentReport}
+                  disabled={!canBindCurrentReport}
                   onClick={onBindCurrentReport}>
                   {t('reports.dashboard.bindCurrent', { defaultValue: 'Привязать текущий отчёт' })}
                 </Button>
@@ -412,7 +436,14 @@ export function DashboardWidgetCard({
             ) : null}
           </div>
         ) : loading ? (
-          <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}>
+          <Box
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              height: '100%',
+              minHeight: 120,
+            }}>
             <CircularProgress size={28} />
           </Box>
         ) : error ? (

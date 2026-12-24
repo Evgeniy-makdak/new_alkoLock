@@ -1184,6 +1184,9 @@ export function ReportComposeModal({
           reportGenerationStore.getState().queryContext?.entityName ??
           savedReportEntityNameRef.current
         : undefined;
+      const previousSavedReportName = keepDashboardReportContext
+        ? reportGenerationStore.getState().queryContext?.savedReportName
+        : undefined;
       const columnHeaderLabels = buildReportColumnHeaderLabelsFromComposeFields(
         resolveComposeTableFieldsSelection(),
         queryBody.selectedFields,
@@ -1214,6 +1217,7 @@ export function ReportComposeModal({
         composeHavingLogic: composeHavingLogicOperator,
         chartSpec: reportsStore.getState().chartSpec,
         savedReportId: previousSavedReportId,
+        savedReportName: previousSavedReportId != null ? previousSavedReportName : undefined,
         savedReportEntityName:
           previousSavedReportId != null ? previousSavedReportEntityName : undefined,
         savedDashboardId:

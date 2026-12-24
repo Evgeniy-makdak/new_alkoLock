@@ -83,6 +83,8 @@ export function ReportsPage() {
   const isExporting = reportGenerationStore((s) => s.isExporting);
   const queryContext = reportGenerationStore((s) => s.queryContext);
   const lastResult = reportGenerationStore((s) => s.lastResult);
+  const isLoadingPage = reportGenerationStore((s) => s.isLoadingPage);
+  const openedSavedReportName = reportGenerationStore((s) => s.openedSavedReportName);
   const [composeModalOpen, setComposeModalOpen] = useState(false);
   const [composeModalMode, setComposeModalMode] = useState<ReportComposeModalMode>('create');
   const isEditingReport = composeModalOpen && composeModalMode === 'edit';
@@ -99,6 +101,12 @@ export function ReportsPage() {
   const selectedBranchId = appStore((s) => s.selectedBranchState?.id);
 
   const hasDisplayableReport = !!queryContext && !!lastResult;
+  const savedReportTitle =
+    queryContext?.savedReportId != null
+      ? queryContext.savedReportName?.trim() || ''
+      : isLoadingPage
+        ? openedSavedReportName?.trim() || ''
+        : '';
   hasDisplayableReportRef.current = hasDisplayableReport;
   selectedBranchIdRef.current = selectedBranchId;
   const canSaveReportToFile = hasDisplayableReport && !isGenerating && !isExporting;
@@ -299,7 +307,7 @@ export function ReportsPage() {
                 }}
                 onMouseDown={preventMultiClickTextSelection}
                 onDoubleClick={clearTextSelectionOnDoubleClick}>
-                <div style={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', minWidth: 0, gap: 8 }}>
                   {showReturnToDashboard ? (
                     <Tooltip
                       title={t('reports.dashboard.backToDashboard', {
@@ -314,6 +322,14 @@ export function ReportsPage() {
                         <ArrowBackIcon fontSize="small" />
                       </IconButton>
                     </Tooltip>
+                  ) : null}
+                  {savedReportTitle ? (
+                    <Typography
+                      noWrap
+                      title={savedReportTitle}
+                      sx={{ fontSize: '1.2rem', fontWeight: 600, minWidth: 0 }}>
+                      {savedReportTitle}
+                    </Typography>
                   ) : null}
                 </div>
                 <div
