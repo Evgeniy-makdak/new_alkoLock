@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import AddIcon from '@mui/icons-material/Add';
@@ -26,6 +26,10 @@ import { dashboardStore } from '@pages/reports/dashboard/model/dashboardStore';
 import { ReportsDashboardsPanel } from '@pages/reports/dashboard/ui/ReportsDashboardsPanel';
 import { hydrateReportsComposeFromOpenedQuery } from '@pages/reports/lib/hydrateReportsComposeFromOpenedQuery';
 import {
+  readReportQueryBranchId,
+  reformDisplayedReportForBranch,
+} from '@pages/reports/lib/reportBranchSwitch';
+import {
   clearTextSelectionOnDoubleClick,
   preventMultiClickTextSelection,
   reportToolbarSelectNoTextSelectSx,
@@ -36,6 +40,7 @@ import { reportsStore } from '@pages/reports/model/reportsStore';
 import { createDefaultChartSpec } from '@pages/reports/types/chartSpec';
 import { TableHeaderEndToolbar } from '@shared/components/table_header_wrapper/ui/TableHeaderEndToolbar';
 import { getToolbarSecondaryButtonSx } from '@shared/lib/toolbarCircleAddButtonSx';
+import { appStore } from '@shared/model/app_store/AppStore';
 import { Button, ButtonsType } from '@shared/ui/button';
 import { Refetch } from '@shared/ui/refetch/Refetch';
 import { ResetFilters } from '@shared/ui/reset_filters/ResetFilters';
@@ -43,6 +48,7 @@ import { breakpoints } from '@widgets/nav_bar/breakpoints';
 
 import styles from './Reports.module.scss';
 import { ReportAiComposeDialog } from './ReportAiComposeDialog';
+import { ReportBranchSwitchDialog } from './ReportBranchSwitchDialog';
 import { ReportComposeModal, type ReportComposeModalMode } from './ReportComposeModal';
 import { ReportGeneratingOverlay } from './ReportGeneratingOverlay';
 import { ReportSaveFileDialog } from './ReportSaveFileDialog';
@@ -82,6 +88,17 @@ export function ReportsPage() {
   const [aiComposeOpen, setAiComposeOpen] = useState(false);
   const [saveFileDialogOpen, setSaveFileDialogOpen] = useState(false);
   const [exportFormat, setExportFormat] = useState<ReportExportFormat>('CSV');
+  const [branchSwitchDialogOpen, setBranchSwitchDialogOpen] = useState(false);
+  const [branchSwitchBusy, setBranchSwitchBusy] = useState(false);
+  const prevBranchIdRef = useRef<number | null>(null);
+
+  const authId = appStore((s) => s.authId);
+  const selectedBranchId = appStore((s) => s.selectedBranchState?.id);
+  const isSuperAdmin = Number(authId) === 1;
+  const currentBranchId = Number(selectedBranchId);
+  const formedReportBranchId = queryContext
+    ? readReportQueryBranchId(queryContext.body, queryContext.entityName)
+    : null;
 
   const hasDisplayableReport = !!queryContext && !!lastResult;
   const canSaveReportToFile = hasDisplayableReport && !isGenerating && !isExporting;
@@ -132,7 +149,7 @@ export function ReportsPage() {
     void loadEntities();
   }, [loadEntities]);
 
-  const handleResetFilters = () => {
+  const handleResetFilters = useCallback(() => {
     const { pagination } = reportGenerationStore.getState();
     resetReportsTablePaginationStorage(pagination.pageSize);
     resetFilters();
@@ -142,7 +159,7 @@ export function ReportsPage() {
     // chartsArea с боковой панелью настроек графика от прежнего отчёта.
     reportsStore.getState().setViewMode('table');
     reportsStore.getState().setChartSpec(createDefaultChartSpec());
-  };
+  }, [resetFilters, setSelectedEntityName]);
 
   const openComposeModalForCreate = useCallback(() => {
     if (reportGenerationStore.getState().isGenerating) return;
@@ -189,6 +206,58 @@ export function ReportsPage() {
     if (ctx?.savedReportId == null) return;
     void dashboardStore.getState().syncOpenedFullReportToDashboards(ctx);
   }, []);
+
+  useEffect(() => {
+    const prevBranchId = prevBranchIdRef.current;
+    if (Number.isFinite(currentBranchId)) {
+      prevBranchIdRef.current = currentBranchId;
+    }
+
+    if (!hasDisplayableReport) {
+      setBranchSwitchDialogOpen(false);
+      return;
+    }
+    // Пока идёт формирование, филиал в body ещё старый — диалог откроем после завершения.
+    if (!isSuperAdmin || isGenerating || !Number.isFinite(currentBranchId)) return;
+
+    const bodyBranchMismatch =
+      formedReportBranchId != null && formedReportBranchId !== currentBranchId;
+    const switchedWithoutBodyBranch =
+      formedReportBranchId == null &&
+      prevBranchId != null &&
+      prevBranchId !== currentBranchId;
+
+    if (bodyBranchMismatch || switchedWithoutBodyBranch) {
+      setBranchSwitchDialogOpen(true);
+      return;
+    }
+    if (formedReportBranchId === currentBranchId) {
+      setBranchSwitchDialogOpen(false);
+    }
+  }, [
+    currentBranchId,
+    formedReportBranchId,
+    hasDisplayableReport,
+    isGenerating,
+    isSuperAdmin,
+  ]);
+
+  const handleBranchSwitchReform = useCallback(async () => {
+    if (!Number.isFinite(currentBranchId) || branchSwitchBusy) return;
+    setBranchSwitchBusy(true);
+    try {
+      const reformed = await reformDisplayedReportForBranch(currentBranchId);
+      if (reformed) setBranchSwitchDialogOpen(false);
+    } finally {
+      setBranchSwitchBusy(false);
+    }
+  }, [branchSwitchBusy, currentBranchId]);
+
+  const handleBranchSwitchClear = useCallback(() => {
+    if (branchSwitchBusy) return;
+    handleResetFilters();
+    setBranchSwitchDialogOpen(false);
+  }, [branchSwitchBusy, handleResetFilters]);
 
   const isCompactHeader = isMobile || isTablet;
 
@@ -356,6 +425,15 @@ export function ReportsPage() {
         open={saveFileDialogOpen}
         exportFormat={exportFormat}
         onClose={() => setSaveFileDialogOpen(false)}
+      />
+
+      <ReportBranchSwitchDialog
+        open={branchSwitchDialogOpen}
+        busy={branchSwitchBusy || isGenerating}
+        onReform={() => {
+          void handleBranchSwitchReform();
+        }}
+        onClear={handleBranchSwitchClear}
       />
     </>
   );
