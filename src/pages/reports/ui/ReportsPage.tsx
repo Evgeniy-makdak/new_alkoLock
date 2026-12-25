@@ -98,6 +98,8 @@ export function ReportsPage() {
   const hasDisplayableReportRef = useRef(false);
   const isDashboardsTabRef = useRef(false);
   const selectedBranchIdRef = useRef<SelectedBranchState['id'] | undefined>(undefined);
+  /** Очистка текущего отчёта без модалки (смена филиала при закрытой вкладке «Отчёты»). */
+  const clearReportRef = useRef<() => void>(() => {});
 
   const selectedBranchId = appStore((s) => s.selectedBranchState?.id);
 
@@ -170,6 +172,7 @@ export function ReportsPage() {
     reportsStore.getState().setViewMode('table');
     reportsStore.getState().setChartSpec(createDefaultChartSpec());
   }, [resetFilters, setSelectedEntityName]);
+  clearReportRef.current = handleResetFilters;
 
   const openComposeModalForCreate = useCallback(() => {
     if (reportGenerationStore.getState().isGenerating) return;
@@ -219,15 +222,33 @@ export function ReportsPage() {
 
   useEffect(() => {
     setNavbarBranchChangeGuard((next) => {
-      // Модалка только если отчёт открыт в основном окне вкладки «Отчёты».
-      if (isDashboardsTabRef.current) return false;
-      if (!hasDisplayableReportRef.current) return false;
       if (String(next.id) === String(selectedBranchIdRef.current ?? '')) return false;
+      // Вкладка «Отчёты» закрыта (открыты «Дашборды»): текущий отчёт очищаем без модалки.
+      if (isDashboardsTabRef.current) {
+        const hasOpenedReport =
+          hasDisplayableReportRef.current ||
+          Boolean(reportGenerationStore.getState().queryContext);
+        if (hasOpenedReport) clearReportRef.current();
+        return false;
+      }
+      // Модалка только если отчёт открыт в основном окне вкладки «Отчёты».
+      if (!hasDisplayableReportRef.current) return false;
       setPendingBranchSwitch(next);
       setBranchSwitchDialogOpen(true);
       return true;
     });
-    return () => setNavbarBranchChangeGuard(null);
+    return () => {
+      // Вкладка «Отчёты» не активна (пользователь на другом разделе приложения):
+      // смену филиала не подтверждаем модалкой, а очищаем текущий отчёт без неё.
+      setNavbarBranchChangeGuard((next) => {
+        const currentBranchId = appStore.getState().selectedBranchState?.id;
+        if (String(next.id) === String(currentBranchId ?? '')) return false;
+        if (reportGenerationStore.getState().queryContext) {
+          clearReportRef.current();
+        }
+        return false;
+      });
+    };
   }, []);
 
   const handleBranchSwitchCancel = useCallback(() => {

@@ -33,7 +33,7 @@ export function ReportBranchSwitchDialog({
             {t('reports.branchSwitchMessage', { branchName })}
           </Typography>
           <ButtonFormWrapper>
-            <Button onClick={onConfirm}>{t('common.yes')}</Button>
+            <Button onClick={onConfirm}>{t('reports.branchSwitchConfirm')}</Button>
             <Button onClick={onCancel}>{t('common.cancel')}</Button>
           </ButtonFormWrapper>
         </Stack>
