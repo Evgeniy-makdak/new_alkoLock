@@ -217,11 +217,26 @@ function omitEmptyDefinitionArrays<T extends Record<string, unknown>>(definition
   return next;
 }
 
+function finiteBranchId(value: unknown): number | undefined {
+  if (value == null || value === '') return undefined;
+  const branchId = Number(value);
+  return Number.isFinite(branchId) ? branchId : undefined;
+}
+
+/** Филиал выдачи прав: филиал дашборда, иначе текущий филиал шапки. */
+function accessGrantBranchId(dashboardBranchId?: number): number | undefined {
+  return (
+    finiteBranchId(dashboardBranchId) ??
+    finiteBranchId(appStore.getState().selectedBranchState?.id)
+  );
+}
+
 /** Права на дашборд → бэк: отозвать убранных, выдать добавленным и изменённым. */
 async function syncDashboardAccesses(
   dashboardId: number,
   previous: DashboardAccessEntry[],
   next: DashboardAccessEntry[],
+  branchId?: number,
 ): Promise<void> {
   const nextByUser = new Map(next.map((entry) => [entry.userId, entry]));
   const revokeIds = previous
@@ -233,7 +248,7 @@ async function syncDashboardAccesses(
     .map((entry) => ({ userId: entry.userId, level: entry.level }));
 
   await revokeDashboardAccess(dashboardId, revokeIds);
-  await grantDashboardAccess(dashboardId, grants);
+  await grantDashboardAccess(dashboardId, grants, branchId);
 }
 
 type DashboardState = {
@@ -904,7 +919,12 @@ export const dashboardStore = create<DashboardState>((set, get) => ({
     if (!current) return false;
     set({ error: null });
     try {
-      await syncDashboardAccesses(backendId, current.access, access);
+      await syncDashboardAccesses(
+        backendId,
+        current.access,
+        access,
+        accessGrantBranchId(current.branchId),
+      );
       set((state) => ({
         items: state.items.map((item) =>
           item.id === dashboardId

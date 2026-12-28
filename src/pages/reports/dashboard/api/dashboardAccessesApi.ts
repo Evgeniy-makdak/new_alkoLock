@@ -100,19 +100,30 @@ export async function fetchDashboardAccesses(
   return entries;
 }
 
+type GrantDashboardAccessBody = {
+  groupRights: GroupRight[];
+  /** Филиал, в котором выдаются права: бэк ищет пользователей в этом филиале. */
+  branchId?: number;
+};
+
 /** PUT /api/v1/dashboard-accesses/{dashboardId} — выдать/изменить права. */
 export async function grantDashboardAccess(
   dashboardId: number,
   rights: Array<{ userId: number; level: DashboardAccessLevel }>,
+  branchId?: number,
 ): Promise<void> {
   if (!rights.length) return;
   const groupRights: GroupRight[] = rights.map((right) => ({
     userId: right.userId,
     permission: mapAccessLevelToPermission(right.level),
   }));
-  const res = await putQuery<unknown, { groupRights: GroupRight[] }>({
+  const data: GrantDashboardAccessBody = { groupRights };
+  if (branchId != null && Number.isFinite(branchId)) {
+    data.branchId = branchId;
+  }
+  const res = await putQuery<unknown, GrantDashboardAccessBody>({
     url: `${BASE}/${dashboardId}`,
-    data: { groupRights },
+    data,
   });
   if (res.isError) {
     throw new Error(res.detail || res.message || 'failed to grant dashboard access');
