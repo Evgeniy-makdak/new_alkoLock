@@ -257,6 +257,14 @@ type DashboardState = {
   /** Вернуться к родительскому дашборду после «открыть полный отчёт». */
   returnToDashboardFromFullReport: () => void;
   /**
+   * Полный отчёт открыт из списка сохранённых отчётов.
+   * Нужен для стрелки «Назад к списку отчётов» на вкладке «Отчёты».
+   */
+  fullReportReturnToSavedReports: boolean;
+  setFullReportReturnToSavedReports: (value: boolean) => void;
+  /** Вернуться к списку сохранённых отчётов после открытия полного отчёта. */
+  returnToSavedReportsFromFullReport: () => void;
+  /**
    * После «Сформировать» у отчёта, открытого с дашборда (savedReportId):
    * обновить definition на бэке и локальные виджеты — иначе дашборд показывает старую версию.
    */
@@ -308,14 +316,28 @@ export const dashboardStore = create<DashboardState>((set, get) => ({
   editorOpen: false,
   fullReportReturnDashboardId: null,
   setFullReportReturnDashboardId: (id) => set({ fullReportReturnDashboardId: id }),
+  fullReportReturnToSavedReports: false,
+  setFullReportReturnToSavedReports: (value) => set({ fullReportReturnToSavedReports: value }),
 
   returnToDashboardFromFullReport: () => {
     const id = get().fullReportReturnDashboardId;
-    set({ fullReportReturnDashboardId: null, workspaceTab: 'dashboards' });
+    set({
+      fullReportReturnDashboardId: null,
+      fullReportReturnToSavedReports: false,
+      workspaceTab: 'dashboards',
+    });
     if (id) {
       // Список мог быть лёгким — гидратация allotments/accesses при открытии.
       void get().openEditEditor(id);
     }
+  },
+
+  returnToSavedReportsFromFullReport: () => {
+    set({
+      fullReportReturnToSavedReports: false,
+      fullReportReturnDashboardId: null,
+      workspaceTab: 'savedReports',
+    });
   },
 
   listNameSort: 'ASC',

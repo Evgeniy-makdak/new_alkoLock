@@ -271,6 +271,7 @@ export function DashboardWidgetCard({
     if (originDashboardId) {
       dashboardStore.getState().setFullReportReturnDashboardId(originDashboardId);
     }
+    dashboardStore.getState().setFullReportReturnToSavedReports(false);
     dashboardStore.getState().setWorkspaceTab('reports');
     void (async () => {
       try {

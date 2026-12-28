@@ -27,7 +27,15 @@ import {
   setNavbarBranchChangeGuard,
 } from '@features/nav_bar_branch_select/model/navbarBranchChangeGuard';
 import type { ReportExportFormat } from '@pages/reports/api/reportsApi';
+import { fetchSavedReportById } from '@pages/reports/dashboard/api/savedReportsApi';
+import {
+  allotmentDefinitionToQueryRequest,
+  pageableSortToReportSortParams,
+  resolveReportEntityName,
+} from '@pages/reports/dashboard/lib/mapAllotmentToWidget';
+import { resolveOpenReportColumnHeaderLabels } from '@pages/reports/dashboard/lib/resolveOpenReportColumnHeaderLabels';
 import { dashboardStore } from '@pages/reports/dashboard/model/dashboardStore';
+import type { ReportDashboardAllotmentReport } from '@pages/reports/dashboard/types';
 import { ReportsDashboardsPanel } from '@pages/reports/dashboard/ui/ReportsDashboardsPanel';
 import { hydrateReportsComposeFromOpenedQuery } from '@pages/reports/lib/hydrateReportsComposeFromOpenedQuery';
 import {
@@ -36,7 +44,10 @@ import {
   reportToolbarSelectNoTextSelectSx,
 } from '@pages/reports/lib/preventReportSelectTextSelect';
 import { resetReportsTablePaginationStorage } from '@pages/reports/lib/resetReportsTablePaginationStorage';
-import { reportGenerationStore } from '@pages/reports/model/reportGenerationStore';
+import {
+  DEFAULT_REPORT_PAGE_SIZE,
+  reportGenerationStore,
+} from '@pages/reports/model/reportGenerationStore';
 import { reportsStore } from '@pages/reports/model/reportsStore';
 import { createDefaultChartSpec } from '@pages/reports/types/chartSpec';
 import { TableHeaderEndToolbar } from '@shared/components/table_header_wrapper/ui/TableHeaderEndToolbar';
@@ -54,10 +65,38 @@ import { ReportComposeModal, type ReportComposeModalMode } from './ReportCompose
 import { ReportGeneratingOverlay } from './ReportGeneratingOverlay';
 import { ReportSaveFileDialog } from './ReportSaveFileDialog';
 import { ReportsResultsView } from './ReportsResultsView';
+import { ReportsSavedReportsPanel } from './ReportsSavedReportsPanel';
 import { ReportsViewModeSelect } from './ReportsViewModeSelect';
 
 /** AI-отчёт по описанию (NL → черновик → отрисовка). */
 const SHOW_REPORT_AI_COMPOSE_UI = true;
+
+/** Первая порция при редактировании сохранённого отчёта из списка. */
+const SAVED_REPORT_EDIT_PAGE_SIZE = 100;
+
+function parseSavedReportDefinition(definition: unknown): Record<string, unknown> | null {
+  if (definition && typeof definition === 'object' && !Array.isArray(definition)) {
+    return definition as Record<string, unknown>;
+  }
+  if (typeof definition !== 'string' || !definition.trim()) return null;
+  try {
+    const parsed = JSON.parse(definition) as unknown;
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function normalizeSavedReportForQuery(
+  report: ReportDashboardAllotmentReport,
+): ReportDashboardAllotmentReport {
+  const definition = parseSavedReportDefinition(report.definition);
+  if (!definition) return report;
+  return { ...report, definition: definition as ReportDashboardAllotmentReport['definition'] };
+}
 
 export function ReportsPage() {
   const { t } = useTranslation();
@@ -72,8 +111,15 @@ export function ReportsPage() {
   const returnToDashboardFromFullReport = dashboardStore(
     (s) => s.returnToDashboardFromFullReport,
   );
+  const fullReportReturnToSavedReports = dashboardStore((s) => s.fullReportReturnToSavedReports);
+  const returnToSavedReportsFromFullReport = dashboardStore(
+    (s) => s.returnToSavedReportsFromFullReport,
+  );
   const isDashboardsTab = workspaceTab === 'dashboards';
-  const showReturnToDashboard = !isDashboardsTab && !!fullReportReturnDashboardId;
+  const isSavedReportsTab = workspaceTab === 'savedReports';
+  const showReturnToDashboard = workspaceTab === 'reports' && !!fullReportReturnDashboardId;
+  const showReturnToSavedReports =
+    workspaceTab === 'reports' && fullReportReturnToSavedReports && !fullReportReturnDashboardId;
 
   const loadEntities = reportsStore((s) => s.loadEntities);
   const resetFilters = reportsStore((s) => s.resetFilters);
@@ -96,7 +142,7 @@ export function ReportsPage() {
     null,
   );
   const hasDisplayableReportRef = useRef(false);
-  const isDashboardsTabRef = useRef(false);
+  const skipReportBranchModalRef = useRef(false);
   const selectedBranchIdRef = useRef<SelectedBranchState['id'] | undefined>(undefined);
   /** Очистка текущего отчёта без модалки (смена филиала при закрытой вкладке «Отчёты»). */
   const clearReportRef = useRef<() => void>(() => {});
@@ -111,7 +157,7 @@ export function ReportsPage() {
         ? openedSavedReportName?.trim() || ''
         : '';
   hasDisplayableReportRef.current = hasDisplayableReport;
-  isDashboardsTabRef.current = isDashboardsTab;
+  skipReportBranchModalRef.current = workspaceTab !== 'reports';
   selectedBranchIdRef.current = selectedBranchId;
   const canSaveReportToFile = hasDisplayableReport && !isGenerating && !isExporting;
   const canRefreshReport = hasDisplayableReport && !isGenerating && !isExporting;
@@ -180,6 +226,67 @@ export function ReportsPage() {
     setComposeModalOpen(true);
   }, []);
 
+  const openSavedReportFull = useCallback(
+    async (reportId: number, options?: { edit?: boolean }) => {
+      if (reportGenerationStore.getState().isGenerating) return;
+      const loaded = normalizeSavedReportForQuery(await fetchSavedReportById(reportId));
+      const entityName = resolveReportEntityName(loaded);
+      const body = allotmentDefinitionToQueryRequest(loaded.definition);
+      if (!entityName || !body) {
+        throw new Error(t('reports.loadError'));
+      }
+      const definitionRecord = parseSavedReportDefinition(loaded.definition);
+      const sort = pageableSortToReportSortParams(definitionRecord?.pageableDto);
+      const savedReportName = loaded.name?.trim() || entityName;
+      const pageSize = options?.edit ? SAVED_REPORT_EDIT_PAGE_SIZE : DEFAULT_REPORT_PAGE_SIZE;
+
+      reportGenerationStore.getState().beginOpenDashboardFullReport();
+      reportGenerationStore.setState({ openedSavedReportName: savedReportName });
+      reportsStore.getState().setViewMode('table');
+      dashboardStore.getState().setFullReportReturnDashboardId(null);
+      dashboardStore.getState().setFullReportReturnToSavedReports(true);
+      dashboardStore.getState().setWorkspaceTab('reports');
+
+      try {
+        const columnHeaderLabels = await resolveOpenReportColumnHeaderLabels(entityName, body);
+        await hydrateReportsComposeFromOpenedQuery({
+          entityName,
+          body,
+          columnHeaderLabels,
+          sort,
+        });
+        reportGenerationStore.getState().setQueryContext({
+          entityName,
+          body,
+          sort,
+          columnHeaderLabels,
+          savedReportId: loaded.id,
+          savedReportName,
+          savedReportEntityName: entityName,
+        });
+        await reportGenerationStore.getState().loadReportPage(0, pageSize);
+        if (!reportGenerationStore.getState().queryContext) {
+          throw new Error(t('reports.loadError'));
+        }
+        if (options?.edit) {
+          setComposeModalMode('edit');
+          setComposeModalOpen(true);
+        }
+      } catch (error) {
+        reportGenerationStore.getState().clearResults();
+        dashboardStore.getState().setFullReportReturnToSavedReports(false);
+        dashboardStore.getState().setWorkspaceTab('savedReports');
+        throw error;
+      }
+    },
+    [t],
+  );
+
+  const openSavedReportForEdit = useCallback(
+    (reportId: number) => openSavedReportFull(reportId, { edit: true }),
+    [openSavedReportFull],
+  );
+
   const openComposeModalForEdit = useCallback(() => {
     if (reportGenerationStore.getState().isGenerating) return;
     const ctx = reportGenerationStore.getState().queryContext;
@@ -223,8 +330,8 @@ export function ReportsPage() {
   useEffect(() => {
     setNavbarBranchChangeGuard((next) => {
       if (String(next.id) === String(selectedBranchIdRef.current ?? '')) return false;
-      // Вкладка «Отчёты» закрыта (открыты «Дашборды»): текущий отчёт очищаем без модалки.
-      if (isDashboardsTabRef.current) {
+      // Вкладка «Отчёты» закрыта («Дашборды» / список сохранённых): очищаем без модалки.
+      if (skipReportBranchModalRef.current) {
         const hasOpenedReport =
           hasDisplayableReportRef.current ||
           Boolean(reportGenerationStore.getState().queryContext);
@@ -290,8 +397,13 @@ export function ReportsPage() {
               value={workspaceTab}
               onChange={(_, value) => {
                 // Ручной уход с «Отчёты» — сбрасываем контекст возврата к дашборду.
-                if (value === 'dashboards' && fullReportReturnDashboardId) {
-                  dashboardStore.getState().setFullReportReturnDashboardId(null);
+                if (value !== 'reports') {
+                  if (fullReportReturnDashboardId) {
+                    dashboardStore.getState().setFullReportReturnDashboardId(null);
+                  }
+                  if (fullReportReturnToSavedReports) {
+                    dashboardStore.getState().setFullReportReturnToSavedReports(false);
+                  }
                 }
                 setWorkspaceTab(value);
               }}
@@ -307,6 +419,13 @@ export function ReportsPage() {
                 label={t('reports.dashboard.tabDashboards', 'Дашборды')}
                 sx={{ textTransform: 'none', minHeight: 40 }}
               />
+              <Tab
+                value="savedReports"
+                label={t('reports.dashboard.savedReportsTitle', {
+                  defaultValue: 'Сохранённые отчёты',
+                })}
+                sx={{ textTransform: 'none', minHeight: 40 }}
+              />
             </Tabs>
           </div>
 
@@ -315,6 +434,13 @@ export function ReportsPage() {
               className={styles.tableArea}
               style={{ padding: '8px 16px 16px', overflow: 'auto' }}>
               <ReportsDashboardsPanel />
+            </div>
+          ) : isSavedReportsTab ? (
+            <div className={styles.tableArea}>
+              <ReportsSavedReportsPanel
+                onOpen={openSavedReportFull}
+                onEdit={openSavedReportForEdit}
+              />
             </div>
           ) : (
             <>
@@ -343,6 +469,20 @@ export function ReportsPage() {
                         onClick={returnToDashboardFromFullReport}
                         aria-label={t('reports.dashboard.backToDashboard', {
                           defaultValue: 'Назад к дашборду',
+                        })}>
+                        <ArrowBackIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  ) : showReturnToSavedReports ? (
+                    <Tooltip
+                      title={t('reports.savedReports.backToList', {
+                        defaultValue: 'Назад к списку отчётов',
+                      })}>
+                      <IconButton
+                        size="small"
+                        onClick={returnToSavedReportsFromFullReport}
+                        aria-label={t('reports.savedReports.backToList', {
+                          defaultValue: 'Назад к списку отчётов',
                         })}>
                         <ArrowBackIcon fontSize="small" />
                       </IconButton>
@@ -444,7 +584,7 @@ export function ReportsPage() {
       />
 
       <ReportBranchSwitchDialog
-        open={branchSwitchDialogOpen && !isDashboardsTab}
+        open={branchSwitchDialogOpen && workspaceTab === 'reports'}
         branchName={pendingBranchSwitch?.name ?? ''}
         onConfirm={handleBranchSwitchConfirm}
         onCancel={handleBranchSwitchCancel}
