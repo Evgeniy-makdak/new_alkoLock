@@ -11,6 +11,7 @@ import {
 import type { AppAxiosResponse } from '@shared/api/baseQueryTypes';
 import { appStore } from '@shared/model/app_store/AppStore';
 import { DateUtils } from '@shared/utils/DateUtils';
+import { Formatters } from '@shared/utils/formatters';
 
 import {
   finalizeReportQueryBodyForGroupBy,
@@ -184,6 +185,8 @@ export type SavedReportsListFilters = {
   startDate?: string;
   /** ISO-дата окончания; уходит в all.createdAt.lessThanOrEqual через конец суток. */
   endDate?: string;
+  /** Подстрока названия; уходит в all.name.contains. */
+  nameContains?: string;
 };
 
 function savedReportsDateFilterQuery(filters?: SavedReportsListFilters): string {
@@ -196,6 +199,10 @@ function savedReportsDateFilterQuery(filters?: SavedReportsListFilters): string 
     query += `&all.createdAt.lessThanOrEqual=${encodeURIComponent(
       DateUtils.getEndFilterDate(filters.endDate),
     )}`;
+  }
+  const nameContains = Formatters.removeExtraSpaces(filters?.nameContains ?? '');
+  if (nameContains) {
+    query += `&all.name.contains=${encodeURIComponent(nameContains)}`;
   }
   return query;
 }

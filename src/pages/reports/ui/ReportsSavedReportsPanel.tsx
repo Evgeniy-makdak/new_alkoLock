@@ -8,6 +8,8 @@ import type { GridColDef } from '@mui/x-data-grid';
 import { TableRowControls } from '@entities/table_row_controls/ui/TableRowControls';
 import { Table } from '@shared/components/Table/Table';
 import { TableHeaderWrapper } from '@shared/components/table_header_wrapper/ui/TableHeaderWrapper';
+import { InputSearchDelay } from '@shared/config/permissionsEnums';
+import { useDebounce } from '@shared/hooks/useDebounce';
 import { appStore } from '@shared/model/app_store/AppStore';
 import { InputsDates } from '@shared/ui/inputs_dates/InputsDates';
 import { SearchInput } from '@shared/ui/search_input/SearchInput';
@@ -44,6 +46,7 @@ export function ReportsSavedReportsPanel({ onOpen, onEdit }: Props) {
   const [endDate, setEndDate] = useState<Dayjs | null>(null);
   const startDateIso = Formatters.formatToISODate(startDate);
   const endDateIso = Formatters.formatToISODate(endDate);
+  const [debouncedSearchQuery] = useDebounce(searchQuery, InputSearchDelay);
 
   const runReportAction = useCallback(
     (reportId: number, action: (id: number) => Promise<void>) => {
@@ -66,6 +69,7 @@ export function ReportsSavedReportsPanel({ onOpen, onEdit }: Props) {
       const list = await fetchSavedReports({
         startDate: startDateIso || undefined,
         endDate: endDateIso || undefined,
+        nameContains: debouncedSearchQuery,
       });
       setReports(list);
     } catch (error) {
@@ -76,7 +80,7 @@ export function ReportsSavedReportsPanel({ onOpen, onEdit }: Props) {
     } finally {
       setLoading(false);
     }
-  }, [endDateIso, startDateIso, t]);
+  }, [debouncedSearchQuery, endDateIso, startDateIso, t]);
 
   useEffect(() => {
     let cancelled = false;
@@ -84,6 +88,7 @@ export function ReportsSavedReportsPanel({ onOpen, onEdit }: Props) {
     fetchSavedReports({
       startDate: startDateIso || undefined,
       endDate: endDateIso || undefined,
+      nameContains: debouncedSearchQuery,
     })
       .then((list) => {
         if (!cancelled) setReports(list);
@@ -101,20 +106,16 @@ export function ReportsSavedReportsPanel({ onOpen, onEdit }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [endDateIso, selectedBranchId, startDateIso, t]);
+  }, [debouncedSearchQuery, endDateIso, selectedBranchId, startDateIso, t]);
 
-  const rows = useMemo<SavedReportRow[]>(() => {
-    const needle = searchQuery.trim().toLowerCase();
-    return reports
-      .filter((report) => {
-        if (!needle) return true;
-        return (report.name ?? '').toLowerCase().includes(needle);
-      })
-      .map((report) => ({
+  const rows = useMemo<SavedReportRow[]>(
+    () =>
+      reports.map((report) => ({
         id: report.id,
         name: report.name?.trim() || String(report.id),
-      }));
-  }, [reports, searchQuery]);
+      })),
+    [reports],
+  );
 
   const columns = useMemo<GridColDef[]>(
     () => [
