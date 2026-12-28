@@ -130,15 +130,26 @@ export async function grantDashboardAccess(
   }
 }
 
+type RevokeDashboardAccessBody = {
+  userIds: number[];
+  /** Филиал, в котором снимаются права. */
+  branchId?: number;
+};
+
 /** PUT /api/v1/dashboard-accesses/{dashboardId}/revoke — отозвать права. */
 export async function revokeDashboardAccess(
   dashboardId: number,
   userIds: number[],
+  branchId?: number,
 ): Promise<void> {
   if (!userIds.length) return;
-  const res = await putQuery<unknown, { userIds: number[] }>({
+  const data: RevokeDashboardAccessBody = { userIds };
+  if (branchId != null && Number.isFinite(branchId)) {
+    data.branchId = branchId;
+  }
+  const res = await putQuery<unknown, RevokeDashboardAccessBody>({
     url: `${BASE}/${dashboardId}/revoke`,
-    data: { userIds },
+    data,
   });
   if (res.isError) {
     throw new Error(res.detail || res.message || 'failed to revoke dashboard access');

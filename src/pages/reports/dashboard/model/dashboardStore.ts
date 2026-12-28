@@ -19,6 +19,7 @@ import {
   grantDashboardAccess,
   revokeDashboardAccess,
 } from '../api/dashboardAccessesApi';
+import { grantReportAccess } from '../api/reportAccessesApi';
 import {
   deleteSavedReport,
   fetchSavedReportById,
@@ -31,6 +32,7 @@ import { canFitDashboardWidgets, packWidgetsIntoLayout } from '../lib/dashboardL
 import {
   buildAllotmentDefinitionFromWidget,
   buildLayoutFromWidgets,
+  collectReportIdsFromLayout,
   parseBackendDashboardId,
   reportSortParamsToPageableSort,
 } from '../lib/mapAllotmentToWidget';
@@ -247,8 +249,21 @@ async function syncDashboardAccesses(
     .filter((entry) => previousByUser.get(entry.userId)?.level !== entry.level)
     .map((entry) => ({ userId: entry.userId, level: entry.level }));
 
-  await revokeDashboardAccess(dashboardId, revokeIds);
+  await revokeDashboardAccess(dashboardId, revokeIds, branchId);
   await grantDashboardAccess(dashboardId, grants, branchId);
+}
+
+/** Права на каждый отчёт дашборда — тем же пользователям и с тем же branchId. */
+async function grantDashboardReportsAccess(
+  layout: DashboardLayout,
+  rights: Array<{ userId: number; level: DashboardAccessLevel }>,
+  branchId?: number,
+): Promise<void> {
+  const reportIds = collectReportIdsFromLayout(layout);
+  if (!reportIds.length || !rights.length) return;
+  await Promise.all(
+    reportIds.map((reportId) => grantReportAccess(reportId, rights, branchId)),
+  );
 }
 
 type DashboardState = {
@@ -919,12 +934,13 @@ export const dashboardStore = create<DashboardState>((set, get) => ({
     if (!current) return false;
     set({ error: null });
     try {
-      await syncDashboardAccesses(
-        backendId,
-        current.access,
-        access,
-        accessGrantBranchId(current.branchId),
-      );
+      const branchId = accessGrantBranchId(current.branchId);
+      await syncDashboardAccesses(backendId, current.access, access, branchId);
+      const previousByUser = new Map(current.access.map((entry) => [entry.userId, entry]));
+      const grants = access
+        .filter((entry) => previousByUser.get(entry.userId)?.level !== entry.level)
+        .map((entry) => ({ userId: entry.userId, level: entry.level }));
+      await grantDashboardReportsAccess(current.layout, grants, branchId);
       set((state) => ({
         items: state.items.map((item) =>
           item.id === dashboardId
@@ -949,9 +965,10 @@ export const dashboardStore = create<DashboardState>((set, get) => ({
   revokeAccess: async (dashboardId, userId) => {
     const backendId = parseBackendDashboardId(dashboardId);
     if (backendId == null) return false;
+    const current = get().items.find((item) => item.id === dashboardId);
     set({ error: null });
     try {
-      await revokeDashboardAccess(backendId, [userId]);
+      await revokeDashboardAccess(backendId, [userId], accessGrantBranchId(current?.branchId));
       // Точечно обновляем access — без loadList / перезапроса отчётов.
       set((state) => ({
         items: state.items.map((item) =>
