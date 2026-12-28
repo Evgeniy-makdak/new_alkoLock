@@ -2,16 +2,20 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { enqueueSnackbar } from 'notistack';
 
+import ClearIcon from '@mui/icons-material/Clear';
 import {
   CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
+  IconButton,
+  InputAdornment,
   List,
   ListItemButton,
   ListItemText,
   TextField,
+  Tooltip,
   Typography,
 } from '@mui/material';
 
@@ -122,6 +126,21 @@ export function DashboardSavedReportsDialog({
           label={t('reports.dashboard.savedReportsSearch', { defaultValue: 'Поиск' })}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
+          InputProps={{
+            endAdornment: query ? (
+              <InputAdornment position="end">
+                <Tooltip title={t('map.clear')}>
+                  <IconButton
+                    edge="end"
+                    size="small"
+                    onClick={() => setQuery('')}
+                    aria-label={t('map.clear')}>
+                    <ClearIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+              </InputAdornment>
+            ) : undefined,
+          }}
         />
         {error ? (
           <Typography variant="body2" color="error" sx={{ mb: 1 }}>
