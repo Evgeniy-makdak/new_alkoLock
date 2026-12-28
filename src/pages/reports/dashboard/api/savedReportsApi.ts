@@ -10,6 +10,7 @@ import {
 } from '@shared/api/baseQueryTypes';
 import type { AppAxiosResponse } from '@shared/api/baseQueryTypes';
 import { appStore } from '@shared/model/app_store/AppStore';
+import { DateUtils } from '@shared/utils/DateUtils';
 
 import {
   finalizeReportQueryBodyForGroupBy,
@@ -178,12 +179,35 @@ export async function deleteSavedReport(id: number): Promise<void> {
   }
 }
 
+export type SavedReportsListFilters = {
+  /** ISO-дата начала; уходит в all.createdAt.greaterThanOrEqual. */
+  startDate?: string;
+  /** ISO-дата окончания; уходит в all.createdAt.lessThanOrEqual через конец суток. */
+  endDate?: string;
+};
+
+function savedReportsDateFilterQuery(filters?: SavedReportsListFilters): string {
+  let query = '';
+  if (filters?.startDate) {
+    const date = new Date(filters.startDate).toISOString();
+    query += `&all.createdAt.greaterThanOrEqual=${encodeURIComponent(date)}`;
+  }
+  if (filters?.endDate) {
+    query += `&all.createdAt.lessThanOrEqual=${encodeURIComponent(
+      DateUtils.getEndFilterDate(filters.endDate),
+    )}`;
+  }
+  return query;
+}
+
 /** GET /api/v1/reports — список активных сохранённых отчётов (первая порция до 500). */
-export async function fetchSavedReports(): Promise<ReportDashboardAllotmentReport[]> {
+export async function fetchSavedReports(
+  filters?: SavedReportsListFilters,
+): Promise<ReportDashboardAllotmentReport[]> {
   const res = await getQuery<
     ReportDashboardAllotmentReport[] | { content?: ReportDashboardAllotmentReport[] }
   >({
-    url: `api/v1/reports?page=0&size=500&all.isActive.equals=true${currentBranchFilterQuery()}`,
+    url: `api/v1/reports?page=0&size=500&all.isActive.equals=true${currentBranchFilterQuery()}${savedReportsDateFilterQuery(filters)}`,
   });
   const data = unwrap(res);
   if (Array.isArray(data)) return data;

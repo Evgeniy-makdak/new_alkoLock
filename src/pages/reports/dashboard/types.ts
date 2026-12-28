@@ -81,7 +81,6 @@ export type ReportDashboardAllotmentAuthor = {
 export type ReportDashboardAllotmentReport = {
   id: number;
   name?: string;
-  description?: string | null;
   definition?: ReportDashboardAllotmentDefinition | ReportQueryRequest | null;
   entityName?: string;
   author?: ReportDashboardAllotmentAuthor | null;

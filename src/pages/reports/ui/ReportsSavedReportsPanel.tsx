@@ -2,11 +2,15 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { enqueueSnackbar } from 'notistack';
 
+import type { Dayjs } from 'dayjs';
 import type { GridColDef } from '@mui/x-data-grid';
 
 import { TableRowControls } from '@entities/table_row_controls/ui/TableRowControls';
 import { Table } from '@shared/components/Table/Table';
+import { TableHeaderWrapper } from '@shared/components/table_header_wrapper/ui/TableHeaderWrapper';
 import { appStore } from '@shared/model/app_store/AppStore';
+import { InputsDates } from '@shared/ui/inputs_dates/InputsDates';
+import { SearchInput } from '@shared/ui/search_input/SearchInput';
 import { Formatters } from '@shared/utils/formatters';
 
 import {
@@ -20,37 +24,12 @@ import { ReportsSavedReportDeleteDialog } from './ReportsSavedReportDeleteDialog
 type SavedReportRow = {
   id: number;
   name: string;
-  description: string;
-  createdAt: string;
 };
 
 type Props = {
   onOpen: (reportId: number) => Promise<void>;
   onEdit: (reportId: number) => Promise<void>;
 };
-
-function parseSavedReportDefinition(definition: unknown): Record<string, unknown> | null {
-  if (definition && typeof definition === 'object' && !Array.isArray(definition)) {
-    return definition as Record<string, unknown>;
-  }
-  if (typeof definition !== 'string' || !definition.trim()) return null;
-  try {
-    const parsed = JSON.parse(definition) as unknown;
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>;
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
-
-function resolveSavedReportDescription(report: ReportDashboardAllotmentReport): string {
-  const direct = report.description?.trim();
-  if (direct) return direct;
-  const nested = parseSavedReportDefinition(report.definition)?.description;
-  return typeof nested === 'string' ? nested.trim() : '';
-}
 
 export function ReportsSavedReportsPanel({ onOpen, onEdit }: Props) {
   const { t } = useTranslation();
@@ -60,6 +39,11 @@ export function ReportsSavedReportsPanel({ onOpen, onEdit }: Props) {
   const [openingId, setOpeningId] = useState<number | null>(null);
   const [reportToDelete, setReportToDelete] = useState<SavedReportRow | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [startDate, setStartDate] = useState<Dayjs | null>(null);
+  const [endDate, setEndDate] = useState<Dayjs | null>(null);
+  const startDateIso = Formatters.formatToISODate(startDate);
+  const endDateIso = Formatters.formatToISODate(endDate);
 
   const runReportAction = useCallback(
     (reportId: number, action: (id: number) => Promise<void>) => {
@@ -79,7 +63,10 @@ export function ReportsSavedReportsPanel({ onOpen, onEdit }: Props) {
   const loadReports = useCallback(async () => {
     setLoading(true);
     try {
-      const list = await fetchSavedReports();
+      const list = await fetchSavedReports({
+        startDate: startDateIso || undefined,
+        endDate: endDateIso || undefined,
+      });
       setReports(list);
     } catch (error) {
       setReports([]);
@@ -89,22 +76,45 @@ export function ReportsSavedReportsPanel({ onOpen, onEdit }: Props) {
     } finally {
       setLoading(false);
     }
-  }, [t]);
+  }, [endDateIso, startDateIso, t]);
 
   useEffect(() => {
-    void loadReports();
-  }, [loadReports, selectedBranchId]);
+    let cancelled = false;
+    setLoading(true);
+    fetchSavedReports({
+      startDate: startDateIso || undefined,
+      endDate: endDateIso || undefined,
+    })
+      .then((list) => {
+        if (!cancelled) setReports(list);
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setReports([]);
+        enqueueSnackbar(error instanceof Error ? error.message : t('reports.loadError'), {
+          variant: 'error',
+        });
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [endDateIso, selectedBranchId, startDateIso, t]);
 
-  const rows = useMemo<SavedReportRow[]>(
-    () =>
-      reports.map((report) => ({
+  const rows = useMemo<SavedReportRow[]>(() => {
+    const needle = searchQuery.trim().toLowerCase();
+    return reports
+      .filter((report) => {
+        if (!needle) return true;
+        return (report.name ?? '').toLowerCase().includes(needle);
+      })
+      .map((report) => ({
         id: report.id,
         name: report.name?.trim() || String(report.id),
-        description: resolveSavedReportDescription(report),
-        createdAt: report.createdAt ? Formatters.formatISODate(report.createdAt) : '-',
-      })),
-    [reports],
-  );
+      }));
+  }, [reports, searchQuery]);
 
   const columns = useMemo<GridColDef[]>(
     () => [
@@ -113,18 +123,6 @@ export function ReportsSavedReportsPanel({ onOpen, onEdit }: Props) {
         headerName: t('reports.savedReports.name', { defaultValue: 'Название' }),
         flex: 1,
         minWidth: 180,
-      },
-      {
-        field: 'description',
-        headerName: t('reports.dashboard.description', { defaultValue: 'Описание' }),
-        flex: 1.4,
-        minWidth: 200,
-      },
-      {
-        field: 'createdAt',
-        headerName: t('tables.creationDate', { defaultValue: 'Дата создания' }),
-        flex: 0.8,
-        minWidth: 170,
       },
       {
         field: 'actions',
@@ -162,22 +160,48 @@ export function ReportsSavedReportsPanel({ onOpen, onEdit }: Props) {
   };
 
   return (
-    <>
-      <Table
-        columns={columns}
-        rows={rows}
-        loading={loading || openingId != null}
-        paginationMode="client"
-        pointer
-        disableRowSelectionOnClick
-        hideFooterSelectedRowCount
-        onRowClick={(params) => {
-          if (reportToDelete || openingId != null) return;
-          const reportId = Number(params.row?.id);
-          if (!Number.isFinite(reportId)) return;
-          runReportAction(reportId, onOpen);
-        }}
-      />
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        height: '100%',
+        minHeight: 0,
+      }}>
+      <TableHeaderWrapper>
+        <SearchInput
+          value={searchQuery}
+          setState={setSearchQuery}
+          onClear={() => setSearchQuery('')}
+          showStatusFilter={false}
+        />
+        <InputsDates
+          valueStartDatePicker={startDate}
+          valueEndDatePicker={endDate}
+          onChangeStartDate={(date) => setStartDate(date)}
+          onChangeEndDate={(date) => setEndDate(date)}
+          onClear={() => {
+            setStartDate(null);
+            setEndDate(null);
+          }}
+        />
+      </TableHeaderWrapper>
+      <div style={{ flex: 1, minHeight: 0 }}>
+        <Table
+          columns={columns}
+          rows={rows}
+          loading={loading || openingId != null}
+          paginationMode="client"
+          pointer
+          disableRowSelectionOnClick
+          hideFooterSelectedRowCount
+          onRowClick={(params) => {
+            if (reportToDelete || openingId != null) return;
+            const reportId = Number(params.row?.id);
+            if (!Number.isFinite(reportId)) return;
+            runReportAction(reportId, onOpen);
+          }}
+        />
+      </div>
       <ReportsSavedReportDeleteDialog
         open={!!reportToDelete}
         reportName={reportToDelete?.name ?? ''}
@@ -190,6 +214,6 @@ export function ReportsSavedReportsPanel({ onOpen, onEdit }: Props) {
           void handleDelete();
         }}
       />
-    </>
+    </div>
   );
 }
