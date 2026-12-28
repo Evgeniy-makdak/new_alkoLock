@@ -15,6 +15,8 @@ import {
   Typography,
 } from '@mui/material';
 
+import { InputSearchDelay } from '@shared/config/permissionsEnums';
+import { useDebounce } from '@shared/hooks/useDebounce';
 import { Button, ButtonsType } from '@shared/ui/button';
 
 import { fetchSavedReports } from '../api/savedReportsApi';
@@ -43,14 +45,20 @@ export function DashboardSavedReportsDialog({
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const [debouncedQuery] = useDebounce(query, InputSearchDelay);
+  // Пустой ввод сразу снимает фильтр; набор строки уходит на бэк после паузы.
+  const nameContains = query.trim() === '' ? '' : debouncedQuery;
+
+  if (!open && query !== '') {
+    setQuery('');
+  }
 
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    setQuery('');
     setError(null);
     setLoading(true);
-    fetchSavedReports()
+    fetchSavedReports(nameContains ? { nameContains } : undefined)
       .then((list) => {
         if (!cancelled) setReports(list);
       })
@@ -66,24 +74,16 @@ export function DashboardSavedReportsDialog({
     return () => {
       cancelled = true;
     };
-  }, [open]);
+  }, [open, nameContains]);
 
   const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    const list = !needle
-      ? reports
-      : reports.filter((report) =>
-          `${report.name ?? ''} ${resolveReportEntityName(report)}`
-            .toLowerCase()
-            .includes(needle),
-        );
     // ASC по наименованию — только отображение в этой модалке.
-    return [...list].sort((a, b) => {
+    return [...reports].sort((a, b) => {
       const nameA = (a.name || resolveReportEntityName(a) || '').trim();
       const nameB = (b.name || resolveReportEntityName(b) || '').trim();
       return nameA.localeCompare(nameB, 'ru', { sensitivity: 'base' });
     });
-  }, [reports, query]);
+  }, [reports]);
 
   const handleSelect = async (reportId: number) => {
     if (addedReportIdSet.has(reportId)) return;
