@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { enqueueSnackbar } from 'notistack';
 
+import SecurityIcon from '@mui/icons-material/Security';
+import { Tooltip } from '@mui/material';
 import type { Dayjs } from 'dayjs';
-import type { GridColDef } from '@mui/x-data-grid';
+import { GridActionsCellItem, type GridColDef } from '@mui/x-data-grid';
 
 import { TableRowControls } from '@entities/table_row_controls/ui/TableRowControls';
 import { Table } from '@shared/components/Table/Table';
@@ -21,6 +23,7 @@ import {
 } from '../dashboard/api/savedReportsApi';
 import type { ReportDashboardAllotmentReport } from '../dashboard/types';
 
+import { ReportsSavedReportAccessDialog } from './ReportsSavedReportAccessDialog';
 import { ReportsSavedReportDeleteDialog } from './ReportsSavedReportDeleteDialog';
 
 type SavedReportRow = {
@@ -40,6 +43,7 @@ export function ReportsSavedReportsPanel({ onOpen, onEdit }: Props) {
   const [loading, setLoading] = useState(false);
   const [openingId, setOpeningId] = useState<number | null>(null);
   const [reportToDelete, setReportToDelete] = useState<SavedReportRow | null>(null);
+  const [accessReport, setAccessReport] = useState<ReportDashboardAllotmentReport | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [startDate, setStartDate] = useState<Dayjs | null>(null);
@@ -131,17 +135,31 @@ export function ReportsSavedReportsPanel({ onOpen, onEdit }: Props) {
         sortable: false,
         filterable: false,
         disableClickEventBubbling: true,
-        width: 100,
+        width: 140,
         renderCell: ({ row }: { row: SavedReportRow }) => (
-          <TableRowControls
-            permissions={['SYSTEM_GLOBAL_ADMIN']}
-            onClickEdit={() => runReportAction(row.id, onEdit)}
-            onClickDelete={() => setReportToDelete(row)}
-          />
+          <div style={{ display: 'flex', alignItems: 'center' }}>
+            <TableRowControls
+              permissions={['SYSTEM_GLOBAL_ADMIN']}
+              onClickEdit={() => runReportAction(row.id, onEdit)}
+              onClickDelete={() => setReportToDelete(row)}
+            />
+            <Tooltip title={t('reports.savedReports.access', { defaultValue: 'Доступы' })}>
+              <span>
+                <GridActionsCellItem
+                  label="access"
+                  icon={<SecurityIcon />}
+                  onClick={() => {
+                    const report = reports.find((item) => item.id === row.id);
+                    if (report) setAccessReport(report);
+                  }}
+                />
+              </span>
+            </Tooltip>
+          </div>
         ),
       },
     ],
-    [onEdit, runReportAction, t],
+    [onEdit, reports, runReportAction, t],
   );
 
   const handleDelete = async () => {
@@ -197,13 +215,18 @@ export function ReportsSavedReportsPanel({ onOpen, onEdit }: Props) {
           disableRowSelectionOnClick
           hideFooterSelectedRowCount
           onRowClick={(params) => {
-            if (reportToDelete || openingId != null) return;
+            if (reportToDelete || accessReport || openingId != null) return;
             const reportId = Number(params.row?.id);
             if (!Number.isFinite(reportId)) return;
             runReportAction(reportId, onOpen);
           }}
         />
       </div>
+      <ReportsSavedReportAccessDialog
+        open={accessReport != null}
+        report={accessReport}
+        onClose={() => setAccessReport(null)}
+      />
       <ReportsSavedReportDeleteDialog
         open={!!reportToDelete}
         reportName={reportToDelete?.name ?? ''}
