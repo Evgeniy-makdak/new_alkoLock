@@ -192,6 +192,7 @@ export function ReportsSavedReportsPanel({ onOpen, onEdit }: Props) {
           rows={rows}
           loading={loading || openingId != null}
           paginationMode="client"
+          pageNumber={0}
           pointer
           disableRowSelectionOnClick
           hideFooterSelectedRowCount
