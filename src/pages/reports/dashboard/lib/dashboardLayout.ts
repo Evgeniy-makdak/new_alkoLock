@@ -1,4 +1,5 @@
 import type { DashboardCell, DashboardLayout, DashboardLayoutPreset, DashboardWidgetBinding } from '../types';
+import { carryDashboardGridSize } from './dashboardGridSize';
 
 function createCellId(): string {
   return `cell-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
@@ -79,7 +80,7 @@ export function resizeDashboardLayout(
       });
     }
   }
-  return { preset, rows, cols, cells };
+  return carryDashboardGridSize(layout, { preset, rows, cols, cells });
 }
 
 export function findDashboardCell(layout: DashboardLayout, cellId: string): DashboardCell | undefined {

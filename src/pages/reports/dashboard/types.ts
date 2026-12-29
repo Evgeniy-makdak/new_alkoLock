@@ -134,6 +134,10 @@ export type BackendDashboardDefinition = {
   rows?: number | null;
   cols?: number | null;
   description?: string | null;
+  /** Доли ширины столбцов этого дашборда. Нет поля — равные столбцы, как раньше. */
+  columnWidths?: number[] | null;
+  /** Высоты строк этого дашборда в px. Нет поля — прежняя высота ячеек. */
+  rowHeights?: number[] | null;
 };
 
 /** DTO дашборда с GET/POST/PUT /api/v1/dashboards. */
@@ -215,6 +219,10 @@ export type DashboardLayout = {
   rows: number;
   cols: number;
   cells: DashboardCell[];
+  /** Индивидуальные доли ширины столбцов. Нет поля — равные столбцы. */
+  columnWidths?: number[];
+  /** Индивидуальные высоты строк в px. Нет поля — прежняя высота ячеек. */
+  rowHeights?: number[];
 };
 
 export type ReportDashboard = {

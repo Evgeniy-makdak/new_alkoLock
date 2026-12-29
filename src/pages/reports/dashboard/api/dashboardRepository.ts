@@ -7,8 +7,18 @@ import {
 } from '../lib/mapAllotmentToWidget';
 import {
   buildDashboardDefinitionPayload,
+  dashboardDefinitionHasGridSize,
   parseDashboardDefinition,
+  stripDashboardGridSizeFromDefinition,
 } from '../lib/dashboardDescription';
+import {
+  applyDashboardGridSize,
+  clearStoredDashboardGridSize,
+  readDashboardGridSize,
+  readStoredDashboardGridSize,
+  writeStoredDashboardGridSize,
+  type DashboardGridSize,
+} from '../lib/dashboardGridSize';
 import type {
   BackendDashboardDto,
   DashboardAccessEntry,
@@ -61,10 +71,13 @@ async function hydrateDashboard(dto: BackendDashboardDto): Promise<ReportDashboa
     if (widget) widgets.push(widget);
   }
 
-  const { layout: layoutSize } = parseDashboardDefinition(dto.definition);
+  const parsed = parseDashboardDefinition(dto.definition);
   return {
     ...mapped,
-    layout: buildLayoutFromWidgets(widgets, layoutSize),
+    layout: applyDashboardGridSize(
+      buildLayoutFromWidgets(widgets, parsed.layout),
+      resolveDashboardGridSize(mapped.id, parsed.gridSize, parsed.layout.rows, parsed.layout.cols),
+    ),
     // владелец отображается отдельно, в «дополнительных» пользователях его быть не должно
     access: access.filter((entry) => entry.userId !== mapped.ownerUserId),
   };
@@ -129,17 +142,34 @@ async function fetchAllotmentsGroupedByDashboardId(
   return grouped;
 }
 
+/** definition с бэка важнее локальной копии; локальная — если бэк размеры не вернул. */
+function resolveDashboardGridSize(
+  dashboardId: string,
+  fromDefinition: DashboardGridSize,
+  rows: number,
+  cols: number,
+): DashboardGridSize {
+  if (fromDefinition.columnWidths || fromDefinition.rowHeights) return fromDefinition;
+  const stored = readStoredDashboardGridSize(dashboardId);
+  return stored ? readDashboardGridSize(stored, rows, cols) : {};
+}
+
 function layoutFromDashboardAllotments(
   allotments: ReportDashboardAllotment[] | undefined,
   definition: BackendDashboardDto['definition'],
+  dashboardId: string,
 ): DashboardLayout {
   const widgets: DashboardWidgetBinding[] = [];
   for (const allotment of [...(allotments ?? [])].sort((a, b) => a.id - b.id)) {
     const widget = allotmentToWidgetBinding(allotment);
     if (widget) widgets.push(widget);
   }
-  const { layout: layoutSize } = parseDashboardDefinition(definition);
-  return buildLayoutFromWidgets(widgets, layoutSize);
+  const parsed = parseDashboardDefinition(definition);
+  const layout = buildLayoutFromWidgets(widgets, parsed.layout);
+  return applyDashboardGridSize(
+    layout,
+    resolveDashboardGridSize(dashboardId, parsed.gridSize, layout.rows, layout.cols),
+  );
 }
 
 /**
@@ -166,6 +196,7 @@ export const localDashboardRepository: DashboardRepository = {
         layout: layoutFromDashboardAllotments(
           allotmentsByDashboardId.get(dto.id),
           dto.definition,
+          String(dto.id),
         ),
       };
     });
@@ -190,12 +221,16 @@ export const localDashboardRepository: DashboardRepository = {
       preset: dashboard.layout.preset,
       rows: dashboard.layout.rows,
       cols: dashboard.layout.cols,
+      columnWidths: dashboard.layout.columnWidths,
+      rowHeights: dashboard.layout.rowHeights,
+    });
+    writeStoredDashboardGridSize(dashboard.id, {
+      columnWidths: dashboard.layout.columnWidths,
+      rowHeights: dashboard.layout.rowHeights,
     });
 
     if (backendId != null) {
-      const dto = await updateDashboardRequest(backendId, {
-        dataForUpdate: { name, visibility, definition },
-      });
+      const dto = await saveDashboardDefinition(backendId, { name, visibility, definition });
       const mapped = mapBackendDashboardToReportDashboard(dto, {
         layout: dashboard.layout,
         access: dashboard.access,
@@ -217,9 +252,16 @@ export const localDashboardRepository: DashboardRepository = {
     const created = await createDashboardRequest({ name, visibility, definition });
     let dto = created;
     if (created.id != null && (created.name ?? '').trim() !== name) {
-      dto = await updateDashboardRequest(created.id, {
-        dataForUpdate: { name, visibility, definition },
+      dto = await saveDashboardDefinition(created.id, { name, visibility, definition });
+    }
+    if (created.id != null) {
+      writeStoredDashboardGridSize(String(created.id), {
+        columnWidths: dashboard.layout.columnWidths,
+        rowHeights: dashboard.layout.rowHeights,
       });
+      if (dashboard.id !== String(created.id)) {
+        clearStoredDashboardGridSize(dashboard.id);
+      }
     }
     const mapped = mapBackendDashboardToReportDashboard(dto.id != null ? dto : created, {
       layout: dashboard.layout,
@@ -244,5 +286,27 @@ export const localDashboardRepository: DashboardRepository = {
     if (backendId != null) {
       await deleteDashboardRequest(backendId);
     }
+    clearStoredDashboardGridSize(id);
   },
 };
+
+/**
+ * PUT definition. Если бэк отверг дополнительные поля размеров,
+ * повторяем прежнее тело без них — имя, описание и сетка сохраняются как раньше.
+ */
+async function saveDashboardDefinition(
+  id: number,
+  dataForUpdate: { name: string; visibility: string; definition: ReturnType<typeof buildDashboardDefinitionPayload> },
+) {
+  try {
+    return await updateDashboardRequest(id, { dataForUpdate });
+  } catch (error) {
+    if (!dashboardDefinitionHasGridSize(dataForUpdate.definition)) throw error;
+    return await updateDashboardRequest(id, {
+      dataForUpdate: {
+        ...dataForUpdate,
+        definition: stripDashboardGridSizeFromDefinition(dataForUpdate.definition),
+      },
+    });
+  }
+}

@@ -30,6 +30,12 @@ import {
 import { DEFAULT_DASHBOARD_LAYOUT_SIZE } from '../lib/dashboardDescription';
 import { canFitDashboardWidgets, packWidgetsIntoLayout } from '../lib/dashboardLayout';
 import {
+  applyDashboardGridSize,
+  carryDashboardGridSize,
+  readDashboardGridSize,
+  writeStoredDashboardGridSize,
+} from '../lib/dashboardGridSize';
+import {
   buildAllotmentDefinitionFromWidget,
   buildLayoutFromWidgets,
   collectReportIdsFromLayout,
@@ -149,7 +155,10 @@ function applyLayoutPreference(
   const widgets = dashboard.layout.cells.map((cell) => cell.widget);
   return {
     ...dashboard,
-    layout: packWidgetsIntoLayout(widgets, preference.rows, preference.cols, preference.preset),
+    layout: carryDashboardGridSize(
+      dashboard.layout,
+      packWidgetsIntoLayout(widgets, preference.rows, preference.cols, preference.preset),
+    ),
   };
 }
 
@@ -326,6 +335,11 @@ type DashboardState = {
   updateDashboardMeta: (id: string, patch: { name?: string; description?: string }) => Promise<void>;
   /** Сменить размер сетки (только в сторе — бэк раскладку не хранит). */
   updateDashboardLayout: (id: string, layout: DashboardLayout) => Promise<void>;
+  /** Ширина столбцов и высота строк только этого дашборда. Ячейки и отчёты не пересобираются. */
+  updateDashboardGridSize: (
+    id: string,
+    size: { columnWidths?: number[]; rowHeights?: number[] },
+  ) => Promise<void>;
   /** Снять виджет с ячейки: удаляется только привязка к дашборду, сам отчёт остаётся. */
   removeCellWidget: (dashboardId: string, cellId: string) => Promise<void>;
   /** Привязать существующий отчёт к дашборду. @returns текст ошибки или null при успехе. */
@@ -857,6 +871,37 @@ export const dashboardStore = create<DashboardState>((set, get) => ({
       items: state.items.map((item) => (item.id === id ? nextDashboard : item)),
       error: null,
     }));
+    try {
+      await localDashboardRepository.save(nextDashboard);
+    } catch (error) {
+      enqueueSnackbar(errorMessage(error, 'Failed to update dashboard layout'), {
+        variant: 'error',
+      });
+      await get().loadList();
+    }
+  },
+
+  updateDashboardGridSize: async (id, size) => {
+    const current = get().items.find((item) => item.id === id);
+    if (!current) return;
+    const nextSize = readDashboardGridSize(size, current.layout.rows, current.layout.cols);
+    const currentSize = readDashboardGridSize(
+      current.layout,
+      current.layout.rows,
+      current.layout.cols,
+    );
+    if (JSON.stringify(currentSize) === JSON.stringify(nextSize)) return;
+    const nextDashboard: ReportDashboard = {
+      ...current,
+      layout: applyDashboardGridSize(current.layout, nextSize),
+      updatedAt: new Date().toISOString(),
+    };
+    // Только размеры ячеек: те же cell.id, без повторного запроса отчётов.
+    set((state) => ({
+      items: state.items.map((item) => (item.id === id ? nextDashboard : item)),
+      error: null,
+    }));
+    writeStoredDashboardGridSize(id, nextSize);
     try {
       await localDashboardRepository.save(nextDashboard);
     } catch (error) {

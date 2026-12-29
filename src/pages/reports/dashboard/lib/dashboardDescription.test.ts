@@ -18,6 +18,7 @@ describe('parseDashboardDefinition', () => {
     ).toEqual({
       description: 'Новый отчет уже не новый',
       layout: { preset: 'custom', rows: 6, cols: 1 },
+      gridSize: {},
     });
   });
 
@@ -32,6 +33,7 @@ describe('parseDashboardDefinition', () => {
     ).toEqual({
       description: 'x',
       layout: { preset: 'fixed_2x2', rows: 2, cols: 2 },
+      gridSize: {},
     });
   });
 
@@ -39,6 +41,7 @@ describe('parseDashboardDefinition', () => {
     expect(parseDashboardDefinition({ description: 'x' })).toEqual({
       description: 'x',
       layout: { ...DEFAULT_DASHBOARD_LAYOUT_SIZE },
+      gridSize: {},
     });
   });
 
@@ -46,6 +49,7 @@ describe('parseDashboardDefinition', () => {
     expect(parseDashboardDefinition('Старое описание')).toEqual({
       description: 'Старое описание',
       layout: { ...DEFAULT_DASHBOARD_LAYOUT_SIZE },
+      gridSize: {},
     });
   });
 
@@ -58,6 +62,23 @@ describe('parseDashboardDefinition', () => {
     ).toEqual({
       description: 'A',
       layout: { preset: 'custom', rows: 3, cols: 3 },
+      gridSize: {},
+    });
+  });
+
+  it('reads custom column widths and row heights of this dashboard', () => {
+    expect(
+      parseDashboardDefinition({
+        preset: 'CUSTOM',
+        rows: 2,
+        cols: 2,
+        description: 'x',
+        columnWidths: [2, 1],
+        rowHeights: [240, 180],
+      }).gridSize,
+    ).toEqual({
+      columnWidths: [2, 1],
+      rowHeights: [240, 180],
     });
   });
 });

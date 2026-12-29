@@ -1,4 +1,8 @@
 import type { DashboardLayoutPreset } from '../types';
+import {
+  readDashboardGridSize,
+  type DashboardGridSize,
+} from './dashboardGridSize';
 
 /**
  * На бэке `dashboard.definition` — плоский объект:
@@ -21,6 +25,8 @@ export type DashboardDefinitionLayoutSize = {
   preset: DashboardLayoutPreset;
   rows: number;
   cols: number;
+  columnWidths?: number[];
+  rowHeights?: number[];
 };
 
 /** Тело definition дашборда для POST/PUT и ответа GET. */
@@ -29,6 +35,8 @@ export type DashboardDefinitionPayload = {
   rows: number;
   cols: number;
   description: string;
+  columnWidths?: number[];
+  rowHeights?: number[];
 };
 
 function clampGridSize(value: unknown, fallback: number): number {
@@ -98,24 +106,25 @@ function decodeDescriptionText(text: string): string {
 export function parseDashboardDefinition(raw: unknown): {
   description: string;
   layout: DashboardDefinitionLayoutSize;
+  gridSize: DashboardGridSize;
 } {
   if (raw == null) {
-    return { description: '', layout: { ...DEFAULT_DASHBOARD_LAYOUT_SIZE } };
+    return { description: '', layout: { ...DEFAULT_DASHBOARD_LAYOUT_SIZE }, gridSize: {} };
   }
 
   if (typeof raw === 'string') {
     const text = raw.trim();
     if (!text || text === EMPTY_DASHBOARD_DESCRIPTION_PLACEHOLDER) {
-      return { description: '', layout: { ...DEFAULT_DASHBOARD_LAYOUT_SIZE } };
+      return { description: '', layout: { ...DEFAULT_DASHBOARD_LAYOUT_SIZE }, gridSize: {} };
     }
     if (text.startsWith('{') || text.startsWith('[')) {
       try {
         return parseDashboardDefinition(JSON.parse(text) as unknown);
       } catch {
-        return { description: text, layout: { ...DEFAULT_DASHBOARD_LAYOUT_SIZE } };
+        return { description: text, layout: { ...DEFAULT_DASHBOARD_LAYOUT_SIZE }, gridSize: {} };
       }
     }
-    return { description: text, layout: { ...DEFAULT_DASHBOARD_LAYOUT_SIZE } };
+    return { description: text, layout: { ...DEFAULT_DASHBOARD_LAYOUT_SIZE }, gridSize: {} };
   }
 
   if (isRecord(raw)) {
@@ -127,13 +136,15 @@ export function parseDashboardDefinition(raw: unknown): {
     // Актуальный контракт: preset/rows/cols на верхнем уровне definition.
     // Legacy: вложенный layout.
     const layoutSource = isRecord(raw.layout) ? raw.layout : raw;
+    const layout = normalizeDashboardLayoutSize(layoutSource);
     return {
       description,
-      layout: normalizeDashboardLayoutSize(layoutSource),
+      layout,
+      gridSize: readDashboardGridSize(raw, layout.rows, layout.cols),
     };
   }
 
-  return { description: '', layout: { ...DEFAULT_DASHBOARD_LAYOUT_SIZE } };
+  return { description: '', layout: { ...DEFAULT_DASHBOARD_LAYOUT_SIZE }, gridSize: {} };
 }
 
 /** description для UI из definition. */
@@ -155,10 +166,31 @@ export function buildDashboardDefinitionPayload(
   const size = layout
     ? normalizeDashboardLayoutSize(layout)
     : { ...DEFAULT_DASHBOARD_LAYOUT_SIZE };
-  return {
+  const payload: DashboardDefinitionPayload = {
     preset: toBackendDashboardPreset(size.preset),
     rows: size.rows,
     cols: size.cols,
     description: encodeDashboardDescription(description),
   };
+  // Размеры пишем только если их меняли — иначе тело запроса как раньше.
+  const gridSize = readDashboardGridSize(layout ?? {}, size.rows, size.cols);
+  if (gridSize.columnWidths) payload.columnWidths = gridSize.columnWidths;
+  if (gridSize.rowHeights) payload.rowHeights = gridSize.rowHeights;
+  return payload;
+}
+
+/** Убрать размеры из definition, если бэк не принял дополнительные поля. */
+export function stripDashboardGridSizeFromDefinition(
+  definition: DashboardDefinitionPayload,
+): DashboardDefinitionPayload {
+  return {
+    preset: definition.preset,
+    rows: definition.rows,
+    cols: definition.cols,
+    description: definition.description,
+  };
+}
+
+export function dashboardDefinitionHasGridSize(definition: DashboardDefinitionPayload): boolean {
+  return definition.columnWidths != null || definition.rowHeights != null;
 }

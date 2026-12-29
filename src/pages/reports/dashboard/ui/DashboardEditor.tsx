@@ -15,6 +15,12 @@ import { reportsStore } from '../../model/reportsStore';
 import { normalizeReportViewMode } from '../../types/reportApiTypes';
 import { canFitDashboardWidgets, resizeDashboardLayout } from '../lib/dashboardLayout';
 import {
+  isDefaultDashboardColumnWidths,
+  isDefaultDashboardRowHeights,
+  normalizeDashboardColumnWidths,
+  normalizeDashboardRowHeights,
+} from '../lib/dashboardGridSize';
+import {
   clearTextSelectionOnDoubleClick,
   preventMultiClickTextSelection,
   reportToolbarSelectNoTextSelectSx,
@@ -22,6 +28,7 @@ import {
 import { dashboardStore } from '../model/dashboardStore';
 import type { DashboardLayoutPreset, DashboardWidgetBinding, ReportDashboard } from '../types';
 import { DashboardAccessDialog } from './DashboardAccessDialog';
+import { DashboardGridSizeControls } from './DashboardGridSizeControls';
 import { DashboardReportNameDialog } from './DashboardReportNameDialog';
 import { DashboardSavedReportsDialog } from './DashboardSavedReportsDialog';
 import { DashboardWidgetCard } from './DashboardWidgetCard';
@@ -37,6 +44,7 @@ export function DashboardEditor({ dashboard, onBack }: Props) {
   const { t } = useTranslation();
   const updateDashboardMeta = dashboardStore((s) => s.updateDashboardMeta);
   const updateDashboardLayout = dashboardStore((s) => s.updateDashboardLayout);
+  const updateDashboardGridSize = dashboardStore((s) => s.updateDashboardGridSize);
   const removeCellWidget = dashboardStore((s) => s.removeCellWidget);
   const linkReportToDashboard = dashboardStore((s) => s.linkReportToDashboard);
   const saveReportAndLink = dashboardStore((s) => s.saveReportAndLink);
@@ -64,13 +72,41 @@ export function DashboardEditor({ dashboard, onBack }: Props) {
   const currentReportAlreadyBound =
     currentSavedReportId != null && addedReportIds.includes(currentSavedReportId);
 
-  const gridStyle = useMemo(
-    () => ({
-      gridTemplateColumns: `repeat(${dashboard.layout.cols}, minmax(0, 1fr))`,
-      gridTemplateRows: `repeat(${dashboard.layout.rows}, minmax(180px, auto))`,
-    }),
-    [dashboard.layout.cols, dashboard.layout.rows],
+  const customColumnWidths = !isDefaultDashboardColumnWidths(
+    dashboard.layout.cols,
+    dashboard.layout.columnWidths,
   );
+  const customRowHeights = !isDefaultDashboardRowHeights(
+    dashboard.layout.rows,
+    dashboard.layout.rowHeights,
+  );
+  const gridStyle = useMemo(() => {
+    const columnWidths = normalizeDashboardColumnWidths(
+      dashboard.layout.cols,
+      dashboard.layout.columnWidths,
+    );
+    const rowHeights = normalizeDashboardRowHeights(
+      dashboard.layout.rows,
+      dashboard.layout.rowHeights,
+    );
+    return {
+      // Пока ширину не меняли — прежние равные столбцы.
+      gridTemplateColumns: customColumnWidths
+        ? columnWidths.map((weight) => `minmax(140px, ${weight}fr)`).join(' ')
+        : `repeat(${dashboard.layout.cols}, minmax(0, 1fr))`,
+      // Пока высоту не меняли — строки растут от 180px, как раньше.
+      gridTemplateRows: customRowHeights
+        ? rowHeights.map((height) => `${height}px`).join(' ')
+        : `repeat(${dashboard.layout.rows}, minmax(180px, auto))`,
+    };
+  }, [
+    customColumnWidths,
+    customRowHeights,
+    dashboard.layout.cols,
+    dashboard.layout.columnWidths,
+    dashboard.layout.rowHeights,
+    dashboard.layout.rows,
+  ]);
 
   const persistMeta = useCallback(async () => {
     if (!canEdit) return;
@@ -289,6 +325,13 @@ export function DashboardEditor({ dashboard, onBack }: Props) {
           )}
         </Typography>
       ) : null}
+      {settingsOpen && canEdit ? (
+        <DashboardGridSizeControls
+          layout={dashboard.layout}
+          disabled={!canEdit}
+          onCommit={(size) => void updateDashboardGridSize(dashboard.id, size)}
+        />
+      ) : null}
       {/* Ошибки прав доступа показываем snackbar’ом в диалоге — не дублируем под тулбаром. */}
       {!accessOpen && (storeError || linkError) ? (
         <Typography variant="body2" color="error">
@@ -296,7 +339,15 @@ export function DashboardEditor({ dashboard, onBack }: Props) {
         </Typography>
       ) : null}
 
-      <div className={styles.grid} style={gridStyle}>
+      <div
+        className={[
+          styles.grid,
+          customColumnWidths ? styles.gridCustomCols : '',
+          customRowHeights ? styles.gridCustomRows : '',
+        ]
+          .filter(Boolean)
+          .join(' ')}
+        style={gridStyle}>
         {dashboard.layout.cells.map((cell) => (
           <DashboardWidgetCard
             key={cell.id}
