@@ -138,6 +138,13 @@ export type BackendDashboardDefinition = {
   columnWidths?: number[] | null;
   /** Высоты строк этого дашборда в px. Нет поля — прежняя высота ячеек. */
   rowHeights?: number[] | null;
+  /** Объединённые ячейки этого дашборда. Нет поля — каждая ячейка 1×1, как раньше. */
+  cellMerges?: Array<{
+    row?: number | null;
+    col?: number | null;
+    rowSpan?: number | null;
+    colSpan?: number | null;
+  }> | null;
 };
 
 /** DTO дашборда с GET/POST/PUT /api/v1/dashboards. */
@@ -203,6 +210,15 @@ export type BackendDashboardAccessDto = {
   isActive?: boolean;
 };
 
+export type DashboardCellMerge = {
+  /** 0-based */
+  row: number;
+  /** 0-based */
+  col: number;
+  rowSpan: number;
+  colSpan: number;
+};
+
 export type DashboardCell = {
   id: string;
   /** 0-based */
@@ -210,6 +226,11 @@ export type DashboardCell = {
   /** 0-based */
   col: number;
   widget: DashboardWidgetBinding | null;
+  /** Нет поля или 1 — обычная ячейка. */
+  rowSpan?: number;
+  colSpan?: number;
+  /** Ячейка закрыта объединением и в сетке не рисуется. */
+  covered?: boolean;
 };
 
 export type DashboardLayoutPreset = 'fixed_2x2' | 'custom';
@@ -223,6 +244,8 @@ export type DashboardLayout = {
   columnWidths?: number[];
   /** Индивидуальные высоты строк в px. Нет поля — прежняя высота ячеек. */
   rowHeights?: number[];
+  /** Объединения ячеек. Нет поля — сетка без объединений. */
+  cellMerges?: DashboardCellMerge[];
 };
 
 export type ReportDashboard = {

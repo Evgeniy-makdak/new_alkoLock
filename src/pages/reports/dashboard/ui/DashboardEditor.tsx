@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { enqueueSnackbar } from 'notistack';
 
@@ -28,6 +28,8 @@ import {
 import { dashboardStore } from '../model/dashboardStore';
 import type { DashboardLayoutPreset, DashboardWidgetBinding, ReportDashboard } from '../types';
 import { DashboardAccessDialog } from './DashboardAccessDialog';
+import { DashboardCellMergeControls } from './DashboardCellMergeControls';
+import { DashboardGridResizeHandles } from './DashboardGridResizeHandles';
 import { DashboardGridSizeControls } from './DashboardGridSizeControls';
 import { DashboardReportNameDialog } from './DashboardReportNameDialog';
 import { DashboardSavedReportsDialog } from './DashboardSavedReportsDialog';
@@ -45,6 +47,7 @@ export function DashboardEditor({ dashboard, onBack }: Props) {
   const updateDashboardMeta = dashboardStore((s) => s.updateDashboardMeta);
   const updateDashboardLayout = dashboardStore((s) => s.updateDashboardLayout);
   const updateDashboardGridSize = dashboardStore((s) => s.updateDashboardGridSize);
+  const updateDashboardCellMerges = dashboardStore((s) => s.updateDashboardCellMerges);
   const removeCellWidget = dashboardStore((s) => s.removeCellWidget);
   const linkReportToDashboard = dashboardStore((s) => s.linkReportToDashboard);
   const saveReportAndLink = dashboardStore((s) => s.saveReportAndLink);
@@ -58,6 +61,13 @@ export function DashboardEditor({ dashboard, onBack }: Props) {
   const [name, setName] = useState(dashboard.name);
   const [description, setDescription] = useState(dashboard.description);
   const [settingsOpen, setSettingsOpen] = useState(true);
+  const [mergeRow, setMergeRow] = useState(0);
+  const [mergeCol, setMergeCol] = useState(0);
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const [draftTracks, setDraftTracks] = useState<{
+    columnWidths?: number[];
+    rowHeights?: number[];
+  } | null>(null);
 
   const level = currentAccessLevel(dashboard);
   const canEdit = level === 'owner' || level === 'edit';
@@ -83,21 +93,26 @@ export function DashboardEditor({ dashboard, onBack }: Props) {
   const gridStyle = useMemo(() => {
     const columnWidths = normalizeDashboardColumnWidths(
       dashboard.layout.cols,
-      dashboard.layout.columnWidths,
+      draftTracks?.columnWidths ?? dashboard.layout.columnWidths,
     );
     const rowHeights = normalizeDashboardRowHeights(
       dashboard.layout.rows,
-      dashboard.layout.rowHeights,
+      draftTracks?.rowHeights ?? dashboard.layout.rowHeights,
     );
+    const columnsCustom = draftTracks?.columnWidths != null || customColumnWidths;
+    const rowsCustom = draftTracks?.rowHeights != null || customRowHeights;
     return {
       // Пока ширину не меняли — прежние равные столбцы.
-      gridTemplateColumns: customColumnWidths
-        ? columnWidths.map((weight) => `minmax(140px, ${weight}fr)`).join(' ')
+      gridTemplateColumns: columnsCustom
+        ? columnWidths.map((weight) => `minmax(96px, ${weight}fr)`).join(' ')
         : `repeat(${dashboard.layout.cols}, minmax(0, 1fr))`,
       // Пока высоту не меняли — строки растут от 180px, как раньше.
-      gridTemplateRows: customRowHeights
-        ? rowHeights.map((height) => `${height}px`).join(' ')
-        : `repeat(${dashboard.layout.rows}, minmax(180px, auto))`,
+      // После изменения строки делят высоту сетки: одна растёт — соседняя сужается.
+      gridTemplateRows: draftTracks?.rowHeights
+        ? draftTracks.rowHeights.map((height) => `${Math.round(height)}px`).join(' ')
+        : rowsCustom
+          ? rowHeights.map((height) => `minmax(96px, ${height}fr)`).join(' ')
+          : `repeat(${dashboard.layout.rows}, minmax(180px, auto))`,
     };
   }, [
     customColumnWidths,
@@ -106,6 +121,7 @@ export function DashboardEditor({ dashboard, onBack }: Props) {
     dashboard.layout.columnWidths,
     dashboard.layout.rowHeights,
     dashboard.layout.rows,
+    draftTracks,
   ]);
 
   const persistMeta = useCallback(async () => {
@@ -329,7 +345,38 @@ export function DashboardEditor({ dashboard, onBack }: Props) {
         <DashboardGridSizeControls
           layout={dashboard.layout}
           disabled={!canEdit}
-          onCommit={(size) => void updateDashboardGridSize(dashboard.id, size)}
+          onCommit={(size) => {
+            setDraftTracks(null);
+            void updateDashboardGridSize(dashboard.id, size);
+          }}
+        />
+      ) : null}
+      {settingsOpen && canEdit ? (
+        <DashboardCellMergeControls
+          layout={dashboard.layout}
+          row={mergeRow}
+          col={mergeCol}
+          disabled={!canEdit}
+          onSelect={(row, col) => {
+            const origin = dashboard.layout.cells.find(
+              (cell) => cell.row === row && cell.col === col && !cell.covered,
+            );
+            const merge = dashboard.layout.cellMerges?.find(
+              (item) =>
+                row >= item.row &&
+                row < item.row + item.rowSpan &&
+                col >= item.col &&
+                col < item.col + item.colSpan,
+            );
+            setMergeRow(origin?.row ?? merge?.row ?? 0);
+            setMergeCol(origin?.col ?? merge?.col ?? 0);
+            setLinkError(null);
+          }}
+          onLayout={(layout) => {
+            setLinkError(null);
+            void updateDashboardCellMerges(dashboard.id, layout);
+          }}
+          onReject={(message) => setLinkError(message)}
         />
       ) : null}
       {/* Ошибки прав доступа показываем snackbar’ом в диалоге — не дублируем под тулбаром. */}
@@ -341,27 +388,88 @@ export function DashboardEditor({ dashboard, onBack }: Props) {
 
       <div
         className={[
+          styles.gridWrap,
+          customRowHeights && !draftTracks?.rowHeights ? styles.gridWrapFill : '',
+        ]
+          .filter(Boolean)
+          .join(' ')}
+        style={
+          draftTracks?.rowHeights
+            ? { height: gridRef.current?.offsetHeight }
+            : undefined
+        }>
+      <div
+        ref={gridRef}
+        className={[
           styles.grid,
-          customColumnWidths ? styles.gridCustomCols : '',
-          customRowHeights ? styles.gridCustomRows : '',
+          customColumnWidths || draftTracks?.columnWidths ? styles.gridCustomCols : '',
+          customRowHeights || draftTracks?.rowHeights ? styles.gridCustomRows : '',
+          dashboard.layout.cellMerges?.length ? styles.gridMerged : '',
         ]
           .filter(Boolean)
           .join(' ')}
         style={gridStyle}>
-        {dashboard.layout.cells.map((cell) => (
-          <DashboardWidgetCard
-            key={cell.id}
-            cell={cell}
-            canEdit={canEdit}
-            currentReportAlreadyBound={currentReportAlreadyBound}
-            onBindCurrentReport={() => void bindCurrentReport()}
-            onPickSavedReport={() => {
-              setLinkError(null);
-              setSavedReportsOpen(true);
-            }}
-            onClear={() => void removeCellWidget(dashboard.id, cell.id)}
-          />
-        ))}
+        {dashboard.layout.cells
+          .filter((cell) => !cell.covered)
+          .map((cell) => {
+            const rowSpan = cell.rowSpan && cell.rowSpan > 1 ? cell.rowSpan : 1;
+            const colSpan = cell.colSpan && cell.colSpan > 1 ? cell.colSpan : 1;
+            const merged = Boolean(dashboard.layout.cellMerges?.length);
+            const selected =
+              settingsOpen && canEdit && cell.row === mergeRow && cell.col === mergeCol;
+            const style: CSSProperties | undefined = merged
+              ? {
+                  gridColumn: `${cell.col + 1} / span ${colSpan}`,
+                  gridRow: `${cell.row + 1} / span ${rowSpan}`,
+                }
+              : undefined;
+            return (
+              <DashboardWidgetCard
+                key={cell.id}
+                cell={cell}
+                canEdit={canEdit}
+                currentReportAlreadyBound={currentReportAlreadyBound}
+                style={style}
+                className={selected ? styles.cellSelected : undefined}
+                onBindCurrentReport={() => void bindCurrentReport()}
+                onPickSavedReport={() => {
+                  setLinkError(null);
+                  setSavedReportsOpen(true);
+                }}
+                onClear={() => void removeCellWidget(dashboard.id, cell.id)}
+              />
+            );
+          })}
+      </div>
+      {canEdit ? (
+        <DashboardGridResizeHandles
+          gridRef={gridRef}
+          cols={dashboard.layout.cols}
+          rows={dashboard.layout.rows}
+          disabled={!canEdit}
+          onPreview={(axis, size) =>
+            setDraftTracks((current) => ({
+              columnWidths: axis === 'col' ? size.columnWidths : current?.columnWidths,
+              rowHeights: axis === 'row' ? size.rowHeights : current?.rowHeights,
+            }))
+          }
+          onCommit={(axis, size) => {
+            setDraftTracks(null);
+            void updateDashboardGridSize(dashboard.id, {
+              columnWidths:
+                axis === 'col'
+                  ? size.columnWidths
+                  : (dashboard.layout.columnWidths ??
+                    Array.from({ length: dashboard.layout.cols }, () => 1)),
+              rowHeights:
+                axis === 'row'
+                  ? size.rowHeights
+                  : (dashboard.layout.rowHeights ??
+                    Array.from({ length: dashboard.layout.rows }, () => 180)),
+            });
+          }}
+        />
+      ) : null}
       </div>
 
       <DashboardAccessDialog

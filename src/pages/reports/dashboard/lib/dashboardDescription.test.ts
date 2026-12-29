@@ -19,6 +19,7 @@ describe('parseDashboardDefinition', () => {
       description: 'Новый отчет уже не новый',
       layout: { preset: 'custom', rows: 6, cols: 1 },
       gridSize: {},
+      cellMerges: [],
     });
   });
 
@@ -34,6 +35,7 @@ describe('parseDashboardDefinition', () => {
       description: 'x',
       layout: { preset: 'fixed_2x2', rows: 2, cols: 2 },
       gridSize: {},
+      cellMerges: [],
     });
   });
 
@@ -42,6 +44,7 @@ describe('parseDashboardDefinition', () => {
       description: 'x',
       layout: { ...DEFAULT_DASHBOARD_LAYOUT_SIZE },
       gridSize: {},
+      cellMerges: [],
     });
   });
 
@@ -50,6 +53,7 @@ describe('parseDashboardDefinition', () => {
       description: 'Старое описание',
       layout: { ...DEFAULT_DASHBOARD_LAYOUT_SIZE },
       gridSize: {},
+      cellMerges: [],
     });
   });
 
@@ -63,6 +67,7 @@ describe('parseDashboardDefinition', () => {
       description: 'A',
       layout: { preset: 'custom', rows: 3, cols: 3 },
       gridSize: {},
+      cellMerges: [],
     });
   });
 

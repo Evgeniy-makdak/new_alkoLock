@@ -1,4 +1,5 @@
 import type { DashboardCell, DashboardLayout, DashboardLayoutPreset, DashboardWidgetBinding } from '../types';
+import { carryDashboardCellMerges, normalizeDashboardCellMerges } from './dashboardCellMerge';
 import { carryDashboardGridSize } from './dashboardGridSize';
 
 function createCellId(): string {
@@ -44,7 +45,10 @@ export function canFitDashboardWidgets(
 ): boolean {
   const rows = Math.max(1, Math.min(6, Math.floor(nextRows) || 1));
   const cols = Math.max(1, Math.min(6, Math.floor(nextCols) || 1));
-  return countDashboardWidgets(layout) <= rows * cols;
+  // Без объединений ёмкость прежняя: rows × cols.
+  const merges = normalizeDashboardCellMerges(layout.cellMerges, rows, cols);
+  const covered = merges.reduce((count, merge) => count + merge.rowSpan * merge.colSpan - 1, 0);
+  return countDashboardWidgets(layout) <= rows * cols - covered;
 }
 
 /**
@@ -80,7 +84,10 @@ export function resizeDashboardLayout(
       });
     }
   }
-  return carryDashboardGridSize(layout, { preset, rows, cols, cells });
+  return carryDashboardCellMerges(
+    layout,
+    carryDashboardGridSize(layout, { preset, rows, cols, cells }),
+  );
 }
 
 export function findDashboardCell(layout: DashboardLayout, cellId: string): DashboardCell | undefined {

@@ -145,11 +145,67 @@
   }
 }
 
+.gridWrap {
+  position: relative;
+  width: 100%;
+  min-height: 0;
+}
+
+.gridWrapFill {
+  flex: 1;
+  min-height: 360px;
+  display: flex;
+  flex-direction: column;
+}
+
 .grid {
   display: grid;
   gap: 12px;
   width: 100%;
   min-height: 360px;
+}
+
+.gridWrapFill .grid {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+}
+
+.gridResizeLayer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.gridResizeCol,
+.gridResizeRow {
+  position: absolute;
+  pointer-events: auto;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  z-index: 2;
+}
+
+.gridResizeCol {
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  margin-left: -5px;
+  cursor: col-resize;
+}
+
+.gridResizeRow {
+  left: 0;
+  right: 0;
+  height: 10px;
+  margin-top: -5px;
+  cursor: row-resize;
+}
+
+.gridResizeCol:hover,
+.gridResizeRow:hover {
+  background: rgba(25, 118, 210, 0.18);
 }
 
 /* Размеры сетки: тихая полоса под панелью, не перекрывает ячейки. */
@@ -178,6 +234,18 @@
 .gridCustomRows .cell {
   min-height: 0;
   height: 100%;
+}
+
+.cellSelected {
+  outline: 2px solid rgba(25, 118, 210, 0.7);
+  outline-offset: 1px;
+}
+
+@media (max-width: 720px) {
+  .gridMerged .cell {
+    grid-column: 1 / -1 !important;
+    grid-row: auto !important;
+  }
 }
 
 .cell {
@@ -280,5 +348,9 @@
 
   .grid {
     grid-template-columns: 1fr !important;
+  }
+
+  .gridResizeLayer {
+    display: none;
   }
 }
