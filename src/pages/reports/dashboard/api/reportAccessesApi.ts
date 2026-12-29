@@ -153,6 +153,29 @@ export async function grantReportAccess(
   }
 }
 
+/**
+ * Для выдачи прав на дашборд: если у пользователя ещё нет прав на отчёт,
+ * добавить только чтение. Уже выданные права не менять.
+ */
+export async function ensureReportReadAccess(
+  reportId: number,
+  userIds: number[],
+  branchId?: number,
+  authorUserId?: number,
+): Promise<void> {
+  const uniqueIds = [...new Set(userIds.filter((id) => Number.isFinite(id) && id > 0))];
+  if (!uniqueIds.length) return;
+  const accesses = await fetchReportAccesses(reportId);
+  const have = new Set(accesses.map((entry) => entry.userId));
+  if (authorUserId != null && Number.isFinite(authorUserId) && authorUserId > 0) {
+    have.add(authorUserId);
+  }
+  const missing = uniqueIds
+    .filter((userId) => !have.has(userId))
+    .map((userId) => ({ userId, level: 'view' as const }));
+  await grantReportAccess(reportId, missing, branchId);
+}
+
 /** PUT /api/v1/report-accesses/{reportId}/revoke — отозвать права. */
 export async function revokeReportAccess(
   reportId: number,

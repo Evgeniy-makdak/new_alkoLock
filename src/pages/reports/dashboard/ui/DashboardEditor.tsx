@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { enqueueSnackbar } from 'notistack';
 
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import ExpandLessIcon from '@mui/icons-material/ExpandLess';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import SecurityIcon from '@mui/icons-material/Security';
 import { FormControl, InputLabel, MenuItem, Select, TextField, Typography } from '@mui/material';
 
@@ -47,6 +49,7 @@ export function DashboardEditor({ dashboard, onBack }: Props) {
   const [linkError, setLinkError] = useState<string | null>(null);
   const [name, setName] = useState(dashboard.name);
   const [description, setDescription] = useState(dashboard.description);
+  const [settingsOpen, setSettingsOpen] = useState(true);
 
   const level = currentAccessLevel(dashboard);
   const canEdit = level === 'owner' || level === 'edit';
@@ -175,103 +178,117 @@ export function DashboardEditor({ dashboard, onBack }: Props) {
         <Button typeButton={ButtonsType.action} startIcon={<ArrowBackIcon />} onClick={onBack}>
           {t('reports.dashboard.backToList', { defaultValue: 'К списку' })}
         </Button>
-        <TextField
-          size="small"
-          label={t('reports.dashboard.name', { defaultValue: 'Название' })}
-          value={name}
-          disabled={!canEdit}
-          onChange={(event) => setName(event.target.value)}
-          onBlur={() => void persistMeta()}
-          sx={{ minWidth: 220 }}
-        />
-        <TextField
-          size="small"
-          label={t('reports.dashboard.description', { defaultValue: 'Описание' })}
-          value={description}
-          disabled={!canEdit}
-          onChange={(event) => setDescription(event.target.value)}
-          onBlur={() => void persistMeta()}
-          sx={{ minWidth: 260, flex: 1 }}
-        />
-        <FormControl
-          size="small"
-          sx={{ minWidth: 160, ...reportToolbarSelectNoTextSelectSx }}
-          disabled={!canEdit}
-          onDoubleClick={clearTextSelectionOnDoubleClick}>
-          <InputLabel id="dashboard-layout-preset">
-            {t('reports.dashboard.layoutPreset', { defaultValue: 'Разметка' })}
-          </InputLabel>
-          <Select
-            labelId="dashboard-layout-preset"
-            label={t('reports.dashboard.layoutPreset', { defaultValue: 'Разметка' })}
-            value={dashboard.layout.preset}
-            onChange={(event) =>
-              void handlePresetChange(event.target.value as DashboardLayoutPreset)
-            }>
-            <MenuItem value="fixed_2x2">
-              {t('reports.dashboard.layoutFixed22', { defaultValue: 'Фиксированная 2×2' })}
-            </MenuItem>
-            <MenuItem value="custom">
-              {t('reports.dashboard.layoutCustom', { defaultValue: 'Своя сетка' })}
-            </MenuItem>
-          </Select>
-        </FormControl>
-        {dashboard.layout.preset === 'custom' ? (
+        <Button
+          typeButton={ButtonsType.action}
+          startIcon={settingsOpen ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+          onClick={() => setSettingsOpen((open) => !open)}>
+          {settingsOpen
+            ? t('reports.dashboard.hideSettings', { defaultValue: 'Скрыть панель' })
+            : t('reports.dashboard.showSettings', { defaultValue: 'Развернуть панель' })}
+        </Button>
+        {settingsOpen ? (
           <>
-            <FormControl size="small" sx={{ minWidth: 100 }} disabled={!canEdit}>
-              <InputLabel id="dashboard-rows-label">
-                {t('reports.dashboard.rows', { defaultValue: 'Строки' })}
+            <TextField
+              size="small"
+              label={t('reports.dashboard.name', { defaultValue: 'Название' })}
+              value={name}
+              disabled={!canEdit}
+              onChange={(event) => setName(event.target.value)}
+              onBlur={() => void persistMeta()}
+              sx={{ minWidth: 220 }}
+            />
+            <TextField
+              size="small"
+              label={t('reports.dashboard.description', { defaultValue: 'Описание' })}
+              value={description}
+              disabled={!canEdit}
+              onChange={(event) => setDescription(event.target.value)}
+              onBlur={() => void persistMeta()}
+              sx={{ minWidth: 260, flex: 1 }}
+            />
+            <FormControl
+              size="small"
+              sx={{ minWidth: 160, ...reportToolbarSelectNoTextSelectSx }}
+              disabled={!canEdit}
+              onDoubleClick={clearTextSelectionOnDoubleClick}>
+              <InputLabel id="dashboard-layout-preset">
+                {t('reports.dashboard.layoutPreset', { defaultValue: 'Разметка' })}
               </InputLabel>
               <Select
-                labelId="dashboard-rows-label"
-                label={t('reports.dashboard.rows', { defaultValue: 'Строки' })}
-                value={dashboard.layout.rows}
+                labelId="dashboard-layout-preset"
+                label={t('reports.dashboard.layoutPreset', { defaultValue: 'Разметка' })}
+                value={dashboard.layout.preset}
                 onChange={(event) =>
-                  void handleResize(Number(event.target.value), dashboard.layout.cols)
+                  void handlePresetChange(event.target.value as DashboardLayoutPreset)
                 }>
-                {[1, 2, 3, 4, 5, 6].map((n) => (
-                  <MenuItem key={n} value={n}>
-                    {n}
-                  </MenuItem>
-                ))}
+                <MenuItem value="fixed_2x2">
+                  {t('reports.dashboard.layoutFixed22', { defaultValue: 'Фиксированная 2×2' })}
+                </MenuItem>
+                <MenuItem value="custom">
+                  {t('reports.dashboard.layoutCustom', { defaultValue: 'Своя сетка' })}
+                </MenuItem>
               </Select>
             </FormControl>
-            <FormControl size="small" sx={{ minWidth: 100 }} disabled={!canEdit}>
-              <InputLabel id="dashboard-cols-label">
-                {t('reports.dashboard.cols', { defaultValue: 'Столбцы' })}
-              </InputLabel>
-              <Select
-                labelId="dashboard-cols-label"
-                label={t('reports.dashboard.cols', { defaultValue: 'Столбцы' })}
-                value={dashboard.layout.cols}
-                onChange={(event) =>
-                  void handleResize(dashboard.layout.rows, Number(event.target.value))
-                }>
-                {[1, 2, 3, 4, 5, 6].map((n) => (
-                  <MenuItem key={n} value={n}>
-                    {n}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
+            {dashboard.layout.preset === 'custom' ? (
+              <>
+                <FormControl size="small" sx={{ minWidth: 100 }} disabled={!canEdit}>
+                  <InputLabel id="dashboard-rows-label">
+                    {t('reports.dashboard.rows', { defaultValue: 'Строки' })}
+                  </InputLabel>
+                  <Select
+                    labelId="dashboard-rows-label"
+                    label={t('reports.dashboard.rows', { defaultValue: 'Строки' })}
+                    value={dashboard.layout.rows}
+                    onChange={(event) =>
+                      void handleResize(Number(event.target.value), dashboard.layout.cols)
+                    }>
+                    {[1, 2, 3, 4, 5, 6].map((n) => (
+                      <MenuItem key={n} value={n}>
+                        {n}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+                <FormControl size="small" sx={{ minWidth: 100 }} disabled={!canEdit}>
+                  <InputLabel id="dashboard-cols-label">
+                    {t('reports.dashboard.cols', { defaultValue: 'Столбцы' })}
+                  </InputLabel>
+                  <Select
+                    labelId="dashboard-cols-label"
+                    label={t('reports.dashboard.cols', { defaultValue: 'Столбцы' })}
+                    value={dashboard.layout.cols}
+                    onChange={(event) =>
+                      void handleResize(dashboard.layout.rows, Number(event.target.value))
+                    }>
+                    {[1, 2, 3, 4, 5, 6].map((n) => (
+                      <MenuItem key={n} value={n}>
+                        {n}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+              </>
+            ) : null}
+            {canManageAccess ? (
+              <Button
+                typeButton={ButtonsType.action}
+                startIcon={<SecurityIcon />}
+                onClick={() => setAccessOpen(true)}>
+                {t('reports.dashboard.accessButton', { defaultValue: 'Права доступа' })}
+              </Button>
+            ) : null}
           </>
-        ) : null}
-        {canManageAccess ? (
-          <Button
-            typeButton={ButtonsType.action}
-            startIcon={<SecurityIcon />}
-            onClick={() => setAccessOpen(true)}>
-            {t('reports.dashboard.accessButton', { defaultValue: 'Права доступа' })}
-          </Button>
         ) : null}
       </div>
 
-      <Typography variant="body2" color="text.secondary">
-        {t(
-          'reports.dashboard.editorHint',
-          'Сформируйте отчёт во вкладке «Отчёты», затем привяжите его к ячейке сетки.',
-        )}
-      </Typography>
+      {settingsOpen ? (
+        <Typography variant="body2" color="text.secondary">
+          {t(
+            'reports.dashboard.editorHint',
+            'Сформируйте отчёт во вкладке «Отчёты», затем привяжите его к ячейке сетки.',
+          )}
+        </Typography>
+      ) : null}
       {/* Ошибки прав доступа показываем snackbar’ом в диалоге — не дублируем под тулбаром. */}
       {!accessOpen && (storeError || linkError) ? (
         <Typography variant="body2" color="error">

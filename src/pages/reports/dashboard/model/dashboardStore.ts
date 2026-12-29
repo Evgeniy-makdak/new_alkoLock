@@ -19,6 +19,7 @@ import {
   grantDashboardAccess,
   revokeDashboardAccess,
 } from '../api/dashboardAccessesApi';
+import { ensureReportReadAccess } from '../api/reportAccessesApi';
 import {
   deleteSavedReport,
   fetchSavedReportById,
@@ -31,6 +32,7 @@ import { canFitDashboardWidgets, packWidgetsIntoLayout } from '../lib/dashboardL
 import {
   buildAllotmentDefinitionFromWidget,
   buildLayoutFromWidgets,
+  collectReportIdsFromLayout,
   parseBackendDashboardId,
   reportSortParamsToPageableSort,
 } from '../lib/mapAllotmentToWidget';
@@ -247,8 +249,31 @@ async function syncDashboardAccesses(
     .filter((entry) => previousByUser.get(entry.userId)?.level !== entry.level)
     .map((entry) => ({ userId: entry.userId, level: entry.level }));
 
+  // Отзыв прав дашборда права на отчёты не снимает.
   await revokeDashboardAccess(dashboardId, revokeIds, branchId);
   await grantDashboardAccess(dashboardId, grants, branchId);
+}
+
+/** После выдачи прав на дашборд — чтение отчётов сетки, если прав ещё нет. */
+async function ensureDashboardReportsReadAccess(
+  layout: DashboardLayout,
+  userIds: number[],
+  branchId?: number,
+): Promise<void> {
+  const reportIds = collectReportIdsFromLayout(layout);
+  if (!reportIds.length || !userIds.length) return;
+  await Promise.all(
+    reportIds.map(async (reportId): Promise<void> => {
+      let authorUserId: number | undefined;
+      try {
+        const report = await fetchSavedReportById(reportId);
+        authorUserId = report.author?.id;
+      } catch {
+        authorUserId = undefined;
+      }
+      await ensureReportReadAccess(reportId, userIds, branchId, authorUserId);
+    }),
+  );
 }
 
 type DashboardState = {
@@ -919,12 +944,13 @@ export const dashboardStore = create<DashboardState>((set, get) => ({
     if (!current) return false;
     set({ error: null });
     try {
-      await syncDashboardAccesses(
-        backendId,
-        current.access,
-        access,
-        accessGrantBranchId(current.branchId),
-      );
+      const branchId = accessGrantBranchId(current.branchId);
+      await syncDashboardAccesses(backendId, current.access, access, branchId);
+      const previousByUser = new Map(current.access.map((entry) => [entry.userId, entry]));
+      const grantedUserIds = access
+        .filter((entry) => previousByUser.get(entry.userId)?.level !== entry.level)
+        .map((entry) => entry.userId);
+      await ensureDashboardReportsReadAccess(current.layout, grantedUserIds, branchId);
       set((state) => ({
         items: state.items.map((item) =>
           item.id === dashboardId

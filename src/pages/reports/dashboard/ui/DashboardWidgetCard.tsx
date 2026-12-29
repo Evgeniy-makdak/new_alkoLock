@@ -7,6 +7,7 @@ import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import { Box, CircularProgress, IconButton, Tooltip, Typography } from '@mui/material';
 
+import { appStore } from '@shared/model/app_store/AppStore';
 import { Button, ButtonsType } from '@shared/ui/button';
 
 import { executeReportQuery } from '../../api/reportsApi';
@@ -34,6 +35,8 @@ import {
   resolveOpenReportColumnHeaderLabels,
 } from '../lib/resolveOpenReportColumnHeaderLabels';
 import { resolveWidgetDateTimeColumnFormats } from '../lib/resolveWidgetColumnHeaderLabels';
+import { fetchReportAccesses } from '../api/reportAccessesApi';
+import { fetchSavedReportById } from '../api/savedReportsApi';
 import { dashboardStore } from '../model/dashboardStore';
 import type { DashboardCell, DashboardWidgetBinding } from '../types';
 
@@ -41,6 +44,32 @@ import styles from './Dashboard.module.scss';
 
 /** Как в боковой «Истории»: первая порция + догрузка при скролле вниз. */
 const WIDGET_PAGE_SIZE = 25;
+
+/**
+ * Есть ли у текущего пользователя право читать отчёт.
+ * Автор и пользователь из списка прав — да. Если проверку выполнить нельзя,
+ * ячейку не блокируем: запрос отчёта остаётся как раньше.
+ */
+async function viewerCanReadDashboardReport(reportId: number): Promise<boolean> {
+  const state = appStore.getState();
+  if (state.isAdmin || Number(state.authId) === 1) return true;
+  const userId = Number(state.authId);
+  if (!Number.isFinite(userId) || userId <= 0) return true;
+
+  try {
+    const report = await fetchSavedReportById(reportId);
+    if (report.author?.id === userId) return true;
+  } catch {
+    // Автор недоступен — проверяем список прав.
+  }
+
+  try {
+    const accesses = await fetchReportAccesses(reportId);
+    return accesses.some((entry) => entry.userId === userId);
+  } catch {
+    return true;
+  }
+}
 
 type Props = {
   cell: DashboardCell;
@@ -65,6 +94,7 @@ export function DashboardWidgetCard({
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [accessDenied, setAccessDenied] = useState(false);
   const [previewRows, setPreviewRows] = useState<Array<Record<string, unknown>>>([]);
   const [dateTimeColumnFormats, setDateTimeColumnFormats] = useState<
     Record<string, ReportDateTimePrecision>
@@ -109,10 +139,22 @@ export function DashboardWidgetCard({
     async (binding: DashboardWidgetBinding) => {
       setLoading(true);
       setError(null);
+      setAccessDenied(false);
       setPreviewRows([]);
       pageRef.current = 0;
       hasMoreRef.current = true;
       try {
+        if (binding.reportId != null) {
+          const canRead = await viewerCanReadDashboardReport(binding.reportId);
+          if (!canRead) {
+            setAccessDenied(true);
+            setPreviewRows([]);
+            setTotalElements(0);
+            hasMoreRef.current = false;
+            setHasMore(false);
+            return;
+          }
+        }
         const result = await executeReportQuery(binding.entityName, binding.body, {
           page: 0,
           size: WIDGET_PAGE_SIZE,
@@ -199,6 +241,7 @@ export function DashboardWidgetCard({
     if (!widget) {
       setPreviewRows([]);
       setError(null);
+      setAccessDenied(false);
       setTotalElements(0);
       hasMoreRef.current = false;
       setHasMore(false);
@@ -251,7 +294,7 @@ export function DashboardWidgetCard({
   }, [widget, loadMore]);
 
   const openFullReport = useCallback(() => {
-    if (!widget) return;
+    if (!widget || accessDenied) return;
     const viewMode = normalizeReportViewMode(widget.preferredViewMode);
     const chartSpec = widget.chartSpec
       ? normalizeChartSpec(widget.chartSpec)
@@ -306,7 +349,7 @@ export function DashboardWidgetCard({
         reportGenerationStore.setState({ isLoadingPage: false });
       }
     })();
-  }, [widget]);
+  }, [widget, accessDenied]);
 
   const isChartWidget =
     !!widget && normalizeReportViewMode(widget.preferredViewMode) === 'chart';
@@ -333,7 +376,7 @@ export function DashboardWidgetCard({
           {headerTitle}
         </Typography>
         <Box sx={{ display: 'inline-flex', gap: 0.5 }}>
-          {widget ? (
+          {widget && !accessDenied ? (
             <Tooltip
               title={t('reports.dashboard.openFullReport', {
                 defaultValue: 'Открыть полный отчёт',
@@ -400,7 +443,7 @@ export function DashboardWidgetCard({
           ) : null}
         </Box>
       </div>
-      {!empty && !loading && !error && previewRows.length > 0 ? (
+      {!empty && !loading && !error && !accessDenied && previewRows.length > 0 ? (
         <div className={styles.widgetMeta}>
           <Typography variant="caption" color="text.secondary">
             {t('reports.dashboard.widgetLoaded', {
@@ -436,6 +479,12 @@ export function DashboardWidgetCard({
               </Box>
             ) : null}
           </div>
+        ) : accessDenied ? (
+          <Typography variant="body2" color="text.secondary">
+            {t('reports.dashboard.widgetNoAccess', {
+              defaultValue: 'Нет прав доступа к отчёту',
+            })}
+          </Typography>
         ) : loading ? (
           <Box
             sx={{
