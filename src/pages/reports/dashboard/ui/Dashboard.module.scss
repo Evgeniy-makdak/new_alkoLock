@@ -152,34 +152,6 @@
   min-height: 360px;
 }
 
-/* Размеры сетки: тихая полоса под панелью, не перекрывает ячейки. */
-.gridSizeBar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 8px;
-  padding-top: 4px;
-}
-
-.gridSizeLabel {
-  align-self: center;
-  margin-right: 2px;
-}
-
-.gridSizeHint {
-  flex-basis: 100%;
-  opacity: 0.85;
-}
-
-.gridCustomCols {
-  overflow-x: auto;
-}
-
-.gridCustomRows .cell {
-  min-height: 0;
-  height: 100%;
-}
-
 .cell {
   border: 1px dashed rgba(0, 0, 0, 0.22);
   border-radius: 8px;
