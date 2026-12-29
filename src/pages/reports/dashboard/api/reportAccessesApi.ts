@@ -32,7 +32,7 @@ type BackendReportAccessDto = {
 
 type GrantReportAccessBody = {
   groupRights: GroupRight[];
-  userIds: number[];
+  // userIds: number[];
   /** Филиал, в котором выдаются права: бэк ищет пользователей в этом филиале. */
   branchId?: number;
 };
@@ -140,7 +140,7 @@ export async function grantReportAccess(
   const data = withBranchId<GrantReportAccessBody>(
     {
       groupRights,
-      userIds: rights.map((right) => right.userId),
+      // userIds: rights.map((right) => right.userId),
     },
     branchId,
   );
