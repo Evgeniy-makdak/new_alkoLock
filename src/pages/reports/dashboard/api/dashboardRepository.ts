@@ -19,17 +19,9 @@ import {
   writeStoredDashboardGridSize,
   type DashboardGridSize,
 } from '../lib/dashboardGridSize';
-import {
-  applyDashboardCellMerges,
-  clearStoredDashboardCellMerges,
-  normalizeDashboardCellMerges,
-  readStoredDashboardCellMerges,
-  writeStoredDashboardCellMerges,
-} from '../lib/dashboardCellMerge';
 import type {
   BackendDashboardDto,
   DashboardAccessEntry,
-  DashboardCellMerge,
   DashboardLayout,
   DashboardWidgetBinding,
   ReportDashboard,
@@ -82,17 +74,9 @@ async function hydrateDashboard(dto: BackendDashboardDto): Promise<ReportDashboa
   const parsed = parseDashboardDefinition(dto.definition);
   return {
     ...mapped,
-    layout: applyDashboardCellMerges(
-      applyDashboardGridSize(
-        buildLayoutFromWidgets(widgets, parsed.layout),
-        resolveDashboardGridSize(mapped.id, parsed.gridSize, parsed.layout.rows, parsed.layout.cols),
-      ),
-      resolveDashboardCellMerges(
-        mapped.id,
-        parsed.cellMerges,
-        parsed.layout.rows,
-        parsed.layout.cols,
-      ),
+    layout: applyDashboardGridSize(
+      buildLayoutFromWidgets(widgets, parsed.layout),
+      resolveDashboardGridSize(mapped.id, parsed.gridSize, parsed.layout.rows, parsed.layout.cols),
     ),
     // владелец отображается отдельно, в «дополнительных» пользователях его быть не должно
     access: access.filter((entry) => entry.userId !== mapped.ownerUserId),
@@ -170,17 +154,6 @@ function resolveDashboardGridSize(
   return stored ? readDashboardGridSize(stored, rows, cols) : {};
 }
 
-function resolveDashboardCellMerges(
-  dashboardId: string,
-  fromDefinition: DashboardCellMerge[],
-  rows: number,
-  cols: number,
-): DashboardCellMerge[] {
-  if (fromDefinition.length) return fromDefinition;
-  const stored = readStoredDashboardCellMerges(dashboardId);
-  return stored ? normalizeDashboardCellMerges(stored, rows, cols) : [];
-}
-
 function layoutFromDashboardAllotments(
   allotments: ReportDashboardAllotment[] | undefined,
   definition: BackendDashboardDto['definition'],
@@ -193,13 +166,9 @@ function layoutFromDashboardAllotments(
   }
   const parsed = parseDashboardDefinition(definition);
   const layout = buildLayoutFromWidgets(widgets, parsed.layout);
-  const sized = applyDashboardGridSize(
+  return applyDashboardGridSize(
     layout,
     resolveDashboardGridSize(dashboardId, parsed.gridSize, layout.rows, layout.cols),
-  );
-  return applyDashboardCellMerges(
-    sized,
-    resolveDashboardCellMerges(dashboardId, parsed.cellMerges, sized.rows, sized.cols),
   );
 }
 
@@ -254,13 +223,11 @@ export const localDashboardRepository: DashboardRepository = {
       cols: dashboard.layout.cols,
       columnWidths: dashboard.layout.columnWidths,
       rowHeights: dashboard.layout.rowHeights,
-      cellMerges: dashboard.layout.cellMerges,
     });
     writeStoredDashboardGridSize(dashboard.id, {
       columnWidths: dashboard.layout.columnWidths,
       rowHeights: dashboard.layout.rowHeights,
     });
-    writeStoredDashboardCellMerges(dashboard.id, dashboard.layout.cellMerges);
 
     if (backendId != null) {
       const dto = await saveDashboardDefinition(backendId, { name, visibility, definition });
@@ -292,10 +259,8 @@ export const localDashboardRepository: DashboardRepository = {
         columnWidths: dashboard.layout.columnWidths,
         rowHeights: dashboard.layout.rowHeights,
       });
-      writeStoredDashboardCellMerges(String(created.id), dashboard.layout.cellMerges);
       if (dashboard.id !== String(created.id)) {
         clearStoredDashboardGridSize(dashboard.id);
-        clearStoredDashboardCellMerges(dashboard.id);
       }
     }
     const mapped = mapBackendDashboardToReportDashboard(dto.id != null ? dto : created, {
@@ -322,7 +287,6 @@ export const localDashboardRepository: DashboardRepository = {
       await deleteDashboardRequest(backendId);
     }
     clearStoredDashboardGridSize(id);
-    clearStoredDashboardCellMerges(id);
   },
 };
 

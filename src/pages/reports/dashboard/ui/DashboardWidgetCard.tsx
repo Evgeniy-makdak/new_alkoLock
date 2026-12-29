@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
@@ -78,9 +78,6 @@ type Props = {
   onBindCurrentReport: () => void;
   onPickSavedReport: () => void;
   onClear: () => void;
-  /** Задаётся только у объединённой ячейки. Без поля карточка как раньше. */
-  style?: CSSProperties;
-  className?: string;
 };
 
 export function DashboardWidgetCard({
@@ -90,8 +87,6 @@ export function DashboardWidgetCard({
   onBindCurrentReport,
   onPickSavedReport,
   onClear,
-  style,
-  className,
 }: Props) {
   const { t } = useTranslation();
   const hasCurrentReport = reportGenerationStore((s) => !!s.queryContext);
@@ -371,9 +366,7 @@ export function DashboardWidgetCard({
   }, [widget, t]);
 
   return (
-    <div
-      className={`${styles.cell} ${empty ? '' : styles.cellFilled}${className ? ` ${className}` : ''}`}
-      style={style}>
+    <div className={`${styles.cell} ${empty ? '' : styles.cellFilled}`}>
       <div className={styles.cellHeader}>
         <Typography
           variant="subtitle2"

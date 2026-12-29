@@ -1,5 +1,4 @@
-import type { DashboardCellMerge, DashboardLayoutPreset } from '../types';
-import { readDashboardCellMerges } from './dashboardCellMerge';
+import type { DashboardLayoutPreset } from '../types';
 import {
   readDashboardGridSize,
   type DashboardGridSize,
@@ -28,7 +27,6 @@ export type DashboardDefinitionLayoutSize = {
   cols: number;
   columnWidths?: number[];
   rowHeights?: number[];
-  cellMerges?: DashboardCellMerge[];
 };
 
 /** Тело definition дашборда для POST/PUT и ответа GET. */
@@ -39,7 +37,6 @@ export type DashboardDefinitionPayload = {
   description: string;
   columnWidths?: number[];
   rowHeights?: number[];
-  cellMerges?: DashboardCellMerge[];
 };
 
 function clampGridSize(value: unknown, fallback: number): number {
@@ -110,45 +107,24 @@ export function parseDashboardDefinition(raw: unknown): {
   description: string;
   layout: DashboardDefinitionLayoutSize;
   gridSize: DashboardGridSize;
-  cellMerges: DashboardCellMerge[];
 } {
   if (raw == null) {
-    return {
-      description: '',
-      layout: { ...DEFAULT_DASHBOARD_LAYOUT_SIZE },
-      gridSize: {},
-      cellMerges: [],
-    };
+    return { description: '', layout: { ...DEFAULT_DASHBOARD_LAYOUT_SIZE }, gridSize: {} };
   }
 
   if (typeof raw === 'string') {
     const text = raw.trim();
     if (!text || text === EMPTY_DASHBOARD_DESCRIPTION_PLACEHOLDER) {
-      return {
-        description: '',
-        layout: { ...DEFAULT_DASHBOARD_LAYOUT_SIZE },
-        gridSize: {},
-        cellMerges: [],
-      };
+      return { description: '', layout: { ...DEFAULT_DASHBOARD_LAYOUT_SIZE }, gridSize: {} };
     }
     if (text.startsWith('{') || text.startsWith('[')) {
       try {
         return parseDashboardDefinition(JSON.parse(text) as unknown);
       } catch {
-        return {
-          description: text,
-          layout: { ...DEFAULT_DASHBOARD_LAYOUT_SIZE },
-          gridSize: {},
-          cellMerges: [],
-        };
+        return { description: text, layout: { ...DEFAULT_DASHBOARD_LAYOUT_SIZE }, gridSize: {} };
       }
     }
-    return {
-      description: text,
-      layout: { ...DEFAULT_DASHBOARD_LAYOUT_SIZE },
-      gridSize: {},
-      cellMerges: [],
-    };
+    return { description: text, layout: { ...DEFAULT_DASHBOARD_LAYOUT_SIZE }, gridSize: {} };
   }
 
   if (isRecord(raw)) {
@@ -165,16 +141,10 @@ export function parseDashboardDefinition(raw: unknown): {
       description,
       layout,
       gridSize: readDashboardGridSize(raw, layout.rows, layout.cols),
-      cellMerges: readDashboardCellMerges(raw, layout.rows, layout.cols),
     };
   }
 
-  return {
-    description: '',
-    layout: { ...DEFAULT_DASHBOARD_LAYOUT_SIZE },
-    gridSize: {},
-    cellMerges: [],
-  };
+  return { description: '', layout: { ...DEFAULT_DASHBOARD_LAYOUT_SIZE }, gridSize: {} };
 }
 
 /** description для UI из definition. */
@@ -206,17 +176,7 @@ export function buildDashboardDefinitionPayload(
   const gridSize = readDashboardGridSize(layout ?? {}, size.rows, size.cols);
   if (gridSize.columnWidths) payload.columnWidths = gridSize.columnWidths;
   if (gridSize.rowHeights) payload.rowHeights = gridSize.rowHeights;
-  const cellMerges = normalizeCellMergesForPayload(layout, size.rows, size.cols);
-  if (cellMerges.length) payload.cellMerges = cellMerges;
   return payload;
-}
-
-function normalizeCellMergesForPayload(
-  layout: DashboardDefinitionLayoutSize | null | undefined,
-  rows: number,
-  cols: number,
-): DashboardCellMerge[] {
-  return readDashboardCellMerges(layout ?? {}, rows, cols);
 }
 
 /** Убрать размеры из definition, если бэк не принял дополнительные поля. */
@@ -232,9 +192,5 @@ export function stripDashboardGridSizeFromDefinition(
 }
 
 export function dashboardDefinitionHasGridSize(definition: DashboardDefinitionPayload): boolean {
-  return (
-    definition.columnWidths != null ||
-    definition.rowHeights != null ||
-    definition.cellMerges != null
-  );
+  return definition.columnWidths != null || definition.rowHeights != null;
 }

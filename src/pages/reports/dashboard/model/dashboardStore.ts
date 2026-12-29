@@ -30,10 +30,6 @@ import {
 import { DEFAULT_DASHBOARD_LAYOUT_SIZE } from '../lib/dashboardDescription';
 import { canFitDashboardWidgets, packWidgetsIntoLayout } from '../lib/dashboardLayout';
 import {
-  carryDashboardCellMerges,
-  writeStoredDashboardCellMerges,
-} from '../lib/dashboardCellMerge';
-import {
   applyDashboardGridSize,
   carryDashboardGridSize,
   readDashboardGridSize,
@@ -159,12 +155,9 @@ function applyLayoutPreference(
   const widgets = dashboard.layout.cells.map((cell) => cell.widget);
   return {
     ...dashboard,
-    layout: carryDashboardCellMerges(
+    layout: carryDashboardGridSize(
       dashboard.layout,
-      carryDashboardGridSize(
-        dashboard.layout,
-        packWidgetsIntoLayout(widgets, preference.rows, preference.cols, preference.preset),
-      ),
+      packWidgetsIntoLayout(widgets, preference.rows, preference.cols, preference.preset),
     ),
   };
 }
@@ -347,8 +340,6 @@ type DashboardState = {
     id: string,
     size: { columnWidths?: number[]; rowHeights?: number[] },
   ) => Promise<void>;
-  /** Объединения ячеек только этого дашборда. */
-  updateDashboardCellMerges: (id: string, layout: DashboardLayout) => Promise<void>;
   /** Снять виджет с ячейки: удаляется только привязка к дашборду, сам отчёт остаётся. */
   removeCellWidget: (dashboardId: string, cellId: string) => Promise<void>;
   /** Привязать существующий отчёт к дашборду. @returns текст ошибки или null при успехе. */
@@ -921,29 +912,6 @@ export const dashboardStore = create<DashboardState>((set, get) => ({
     }
   },
 
-  updateDashboardCellMerges: async (id, layout) => {
-    const current = get().items.find((item) => item.id === id);
-    if (!current) return;
-    const nextDashboard: ReportDashboard = {
-      ...current,
-      layout,
-      updatedAt: new Date().toISOString(),
-    };
-    set((state) => ({
-      items: state.items.map((item) => (item.id === id ? nextDashboard : item)),
-      error: null,
-    }));
-    writeStoredDashboardCellMerges(id, layout.cellMerges);
-    try {
-      await localDashboardRepository.save(nextDashboard);
-    } catch (error) {
-      enqueueSnackbar(errorMessage(error, 'Failed to update dashboard layout'), {
-        variant: 'error',
-      });
-      await get().loadList();
-    }
-  },
-
   removeCellWidget: async (dashboardId, cellId) => {
     // Ячейку берём из стора (id совпадают с UI). getById пересобирает сетку с другими
     // cell-0/cell-1 — после смены раскладки поиск по cellId ломался и DELETE не уходил.
@@ -981,12 +949,6 @@ export const dashboardStore = create<DashboardState>((set, get) => ({
   linkReportToDashboard: async (dashboardId, reportId) => {
     const backendDashboardId = parseBackendDashboardId(dashboardId);
     if (backendDashboardId == null) return 'Dashboard id is missing';
-    const current = get().items.find((item) => item.id === dashboardId);
-    // Без объединений привязка как раньше: при нехватке ячеек сетка расширяется при загрузке.
-    if (current?.layout.cellMerges?.length) {
-      const hasFreeCell = current.layout.cells.some((cell) => !cell.covered && cell.widget == null);
-      if (!hasFreeCell) return 'Нет свободной ячейки: сначала разъедините ячейки или увеличьте сетку';
-    }
     try {
       await createReportDashboardAllotment({ reportId, dashboardId: backendDashboardId });
       await get().loadList();

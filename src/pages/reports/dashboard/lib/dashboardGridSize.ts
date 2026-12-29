@@ -2,13 +2,11 @@ import type { DashboardLayout } from '../types';
 
 /** Текущий минимум ячейки: пока высоту не меняли, строки остаются как сейчас. */
 export const DEFAULT_DASHBOARD_ROW_HEIGHT = 180;
-export const MIN_DASHBOARD_ROW_HEIGHT = 1;
-export const MAX_DASHBOARD_ROW_HEIGHT = 2000;
+export const MIN_DASHBOARD_ROW_HEIGHT = 120;
+export const MAX_DASHBOARD_ROW_HEIGHT = 640;
 export const DEFAULT_DASHBOARD_COLUMN_WEIGHT = 1;
 export const MIN_DASHBOARD_COLUMN_WEIGHT = 1;
-export const MAX_DASHBOARD_COLUMN_WEIGHT = 1000;
-/** Минимальный размер дорожки при перетаскивании границы, px. */
-export const MIN_DASHBOARD_TRACK_PX = 96;
+export const MAX_DASHBOARD_COLUMN_WEIGHT = 6;
 
 const STORAGE_KEY = 'dashboardGridSizes.v1';
 
