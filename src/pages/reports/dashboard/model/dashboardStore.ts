@@ -30,11 +30,14 @@ import {
 import { DEFAULT_DASHBOARD_LAYOUT_SIZE } from '../lib/dashboardDescription';
 import { canFitDashboardWidgets, packWidgetsIntoLayout } from '../lib/dashboardLayout';
 import {
+  allotmentDefinitionToQueryRequest,
   buildAllotmentDefinitionFromWidget,
   buildLayoutFromWidgets,
   collectReportIdsFromLayout,
+  pageableSortToReportSortParams,
   parseBackendDashboardId,
   reportSortParamsToPageableSort,
+  resolveReportEntityName,
 } from '../lib/mapAllotmentToWidget';
 import {
   applyDashboardColumnHeaderLabelSnapshot,
@@ -184,6 +187,18 @@ function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
+/** Очередь сохранения отчёта, открытого с дашборда: возврат ждёт её окончания. */
+let dashboardReportSyncChain: Promise<void> = Promise.resolve();
+const syncedDashboardReportIds = new Set<number>();
+let lastDashboardReportSyncError: string | null = null;
+
+/** Забрать текст ошибки последнего сохранения отчёта на дашборд. */
+export function takeDashboardReportSyncError(): string | null {
+  const message = lastDashboardReportSyncError;
+  lastDashboardReportSyncError = null;
+  return message;
+}
+
 function readSavedReportDefinition(definition: unknown): Record<string, unknown> | null {
   if (definition && typeof definition === 'object' && !Array.isArray(definition)) {
     return definition as Record<string, unknown>;
@@ -305,10 +320,10 @@ type DashboardState = {
   /** Вернуться к списку сохранённых отчётов после открытия полного отчёта. */
   returnToSavedReportsFromFullReport: () => void;
   /**
-   * После «Сформировать» у отчёта, открытого с дашборда (savedReportId):
-   * обновить definition на бэке и локальные виджеты — иначе дашборд показывает старую версию.
+   * Записать отредактированный отчёт (savedReportId) на бэк и в локальные виджеты.
+   * Для отчёта с дашборда вызывается кнопкой «Сохранить».
    */
-  syncOpenedFullReportToDashboards: (ctx: ReportQueryContext) => Promise<void>;
+  syncOpenedFullReportToDashboards: (ctx: ReportQueryContext) => Promise<boolean>;
   /**
    * Сортировка списка дашбордов на бэке:
    * ASC → name,ASC; DESC → name,DESC; null → id,ASC (третий клик стрелки).
@@ -345,7 +360,7 @@ type DashboardState = {
 };
 
 export const dashboardStore = create<DashboardState>((set, get) => ({
-  workspaceTab: 'reports',
+  workspaceTab: 'dashboards',
   setWorkspaceTab: (tab) => set({ workspaceTab: tab }),
   items: [],
   columnHeaderLabelSnapshots: {},
@@ -367,8 +382,21 @@ export const dashboardStore = create<DashboardState>((set, get) => ({
       workspaceTab: 'dashboards',
     });
     if (id) {
-      // Список мог быть лёгким — гидратация allotments/accesses при открытии.
-      void get().openEditEditor(id);
+      void (async () => {
+        // Сначала дождаться записи отредактированного отчёта, иначе гидратация вернёт старую версию.
+        await dashboardReportSyncChain;
+        if (lastDashboardReportSyncError) {
+          enqueueSnackbar(lastDashboardReportSyncError, { variant: 'error' });
+          lastDashboardReportSyncError = null;
+        }
+        // Список мог быть лёгким — гидратация allotments/accesses при открытии.
+        await get().openEditEditor(id);
+        const reportIds = [...syncedDashboardReportIds];
+        syncedDashboardReportIds.clear();
+        if (reportIds.length) {
+          await refreshDashboardWidgetsFromSavedReports(id, reportIds);
+        }
+      })();
     }
   },
 
@@ -392,7 +420,7 @@ export const dashboardStore = create<DashboardState>((set, get) => ({
 
   syncOpenedFullReportToDashboards: async (ctx) => {
     const reportId = ctx.savedReportId;
-    if (reportId == null) return;
+    if (reportId == null) return false;
 
     const reportSort = ctx.sort;
     if (reportSort !== undefined) {
@@ -401,8 +429,16 @@ export const dashboardStore = create<DashboardState>((set, get) => ({
       }));
     }
 
-    const preferredViewMode = normalizeReportViewMode(reportsStore.getState().viewMode);
-    const widgetPatch: Partial<DashboardWidgetBinding> = {
+    const previousSync = dashboardReportSyncChain;
+    let releaseSync: () => void = () => undefined;
+    dashboardReportSyncChain = new Promise<void>((resolve) => {
+      releaseSync = resolve;
+    });
+    await previousSync;
+
+    try {
+      const preferredViewMode = normalizeReportViewMode(reportsStore.getState().viewMode);
+      const widgetPatch: Partial<DashboardWidgetBinding> = {
       entityName: ctx.entityName,
       body: ctx.body,
       ...(ctx.columnHeaderLabels ? { columnHeaderLabels: ctx.columnHeaderLabels } : {}),
@@ -655,7 +691,9 @@ export const dashboardStore = create<DashboardState>((set, get) => ({
           });
         }
         await get().loadList();
-        return;
+        syncedDashboardReportIds.add(saved.id);
+        lastDashboardReportSyncError = null;
+        return true;
       }
 
       // Сразу локально — виджет перезапросит данные при возврате на дашборд.
@@ -680,9 +718,24 @@ export const dashboardStore = create<DashboardState>((set, get) => ({
         entityName,
         definition,
       });
-    } catch {
-      // «Сформировать» уже выполнено. Фоновая запись definition на дашборд
-      // не должна показывать предупреждение на вкладке «Отчёты».
+      syncedDashboardReportIds.add(reportId);
+      lastDashboardReportSyncError = null;
+      return true;
+    } catch (error) {
+      lastDashboardReportSyncError = errorMessage(
+        error,
+        'Не удалось обновить отчёт на дашборде',
+      );
+      return false;
+    }
+    } catch (error) {
+      lastDashboardReportSyncError = errorMessage(
+        error,
+        'Не удалось обновить отчёт на дашборде',
+      );
+      return false;
+    } finally {
+      releaseSync();
     }
   },
 
@@ -1018,3 +1071,74 @@ export const dashboardStore = create<DashboardState>((set, get) => ({
     }
   },
 }));
+
+/**
+ * После гидратации дашборда allotment может отдать прежний definition.
+ * Для только что сохранённых отчётов подставляем актуальную версию с сервера.
+ */
+async function refreshDashboardWidgetsFromSavedReports(
+  dashboardId: string,
+  reportIds: number[],
+): Promise<void> {
+  const wanted = new Set(reportIds);
+  const current = dashboardStore.getState().items.find((item) => item.id === dashboardId);
+  if (!current) return;
+
+  const updates = new Map<
+    number,
+    Pick<DashboardWidgetBinding, 'title' | 'entityName' | 'body' | 'sort'>
+  >();
+  await Promise.all(
+    [...wanted].map(async (reportId) => {
+      try {
+        const report = await fetchSavedReportById(reportId);
+        const definitionRecord = readSavedReportDefinition(report.definition);
+        const body = allotmentDefinitionToQueryRequest(
+          (definitionRecord ?? report.definition) as ReportDashboardAllotmentDefinition | null,
+        );
+        const entityName = resolveReportEntityName({
+          ...report,
+          definition: (definitionRecord ?? report.definition) as typeof report.definition,
+        });
+        if (!body || !entityName) return;
+        updates.set(reportId, {
+          title: report.name?.trim() || entityName,
+          entityName,
+          body,
+          sort: pageableSortToReportSortParams(definitionRecord?.pageableDto),
+        });
+      } catch {
+        // Ячейка остаётся с тем, что уже загрузил дашборд.
+      }
+    }),
+  );
+  if (!updates.size) return;
+
+  const { layoutPreferences, columnHeaderLabelSnapshots } = dashboardStore.getState();
+  dashboardStore.setState((state) => ({
+    items: state.items.map((item) => {
+      if (item.id !== dashboardId) return item;
+      const patched: ReportDashboard = {
+        ...item,
+        layout: {
+          ...item.layout,
+          cells: item.layout.cells.map((cell) => {
+            const reportId = cell.widget?.reportId;
+            const patch = reportId == null ? undefined : updates.get(reportId);
+            if (!cell.widget || !patch || reportId == null) return cell;
+            return {
+              ...cell,
+              widget: {
+                ...cell.widget,
+                ...patch,
+                reportId,
+                allotmentId: cell.widget.allotmentId,
+              },
+            };
+          }),
+        },
+      };
+      return decorateDashboardForStore(patched, layoutPreferences, columnHeaderLabelSnapshots);
+    }),
+  }));
+}

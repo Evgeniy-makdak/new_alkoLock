@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { enqueueSnackbar } from 'notistack';
 
 import AddIcon from '@mui/icons-material/Add';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
@@ -34,9 +35,18 @@ import {
   resolveReportEntityName,
 } from '@pages/reports/dashboard/lib/mapAllotmentToWidget';
 import { resolveOpenReportColumnHeaderLabels } from '@pages/reports/dashboard/lib/resolveOpenReportColumnHeaderLabels';
-import { dashboardStore } from '@pages/reports/dashboard/model/dashboardStore';
+import {
+  dashboardStore,
+  takeDashboardReportSyncError,
+} from '@pages/reports/dashboard/model/dashboardStore';
 import type { ReportDashboardAllotmentReport } from '@pages/reports/dashboard/types';
+import { DashboardReportNameDialog } from '@pages/reports/dashboard/ui/DashboardReportNameDialog';
 import { ReportsDashboardsPanel } from '@pages/reports/dashboard/ui/ReportsDashboardsPanel';
+import { createSavedReportFromEditor } from '@pages/reports/lib/createSavedReportFromEditor';
+import {
+  canCreateSavedReport,
+  canUpdateSavedReport,
+} from '@pages/reports/lib/savedReportEditorRights';
 import { hydrateReportsComposeFromOpenedQuery } from '@pages/reports/lib/hydrateReportsComposeFromOpenedQuery';
 import {
   clearTextSelectionOnDoubleClick,
@@ -53,7 +63,6 @@ import { createDefaultChartSpec } from '@pages/reports/types/chartSpec';
 import { TableHeaderEndToolbar } from '@shared/components/table_header_wrapper/ui/TableHeaderEndToolbar';
 import { getToolbarSecondaryButtonSx } from '@shared/lib/toolbarCircleAddButtonSx';
 import { appStore, type SelectedBranchState } from '@shared/model/app_store/AppStore';
-import { Button, ButtonsType } from '@shared/ui/button';
 import { Refetch } from '@shared/ui/refetch/Refetch';
 import { ResetFilters } from '@shared/ui/reset_filters/ResetFilters';
 import { breakpoints } from '@widgets/nav_bar/breakpoints';
@@ -136,6 +145,12 @@ export function ReportsPage() {
   const isEditingReport = composeModalOpen && composeModalMode === 'edit';
   const [aiComposeOpen, setAiComposeOpen] = useState(false);
   const [saveFileDialogOpen, setSaveFileDialogOpen] = useState(false);
+  const [savingDashboardReport, setSavingDashboardReport] = useState(false);
+  const [saveNameDialogOpen, setSaveNameDialogOpen] = useState(false);
+  const [canUpdateOpenedReport, setCanUpdateOpenedReport] = useState(false);
+  const permissions = appStore((s) => s.permissions);
+  const isAdmin = appStore((s) => s.isAdmin);
+  const authId = appStore((s) => s.authId);
   const [exportFormat, setExportFormat] = useState<ReportExportFormat>('CSV');
   const [branchSwitchDialogOpen, setBranchSwitchDialogOpen] = useState(false);
   const [pendingBranchSwitch, setPendingBranchSwitch] = useState<SelectedBranchState | null>(
@@ -161,11 +176,60 @@ export function ReportsPage() {
   selectedBranchIdRef.current = selectedBranchId;
   const canSaveReportToFile = hasDisplayableReport && !isGenerating && !isExporting;
   const canRefreshReport = hasDisplayableReport && !isGenerating && !isExporting;
+  const openedSavedReportId = queryContext?.savedReportId;
+  const canCreateReport = canCreateSavedReport();
+  const showSaveReportButton =
+    hasDisplayableReport &&
+    (openedSavedReportId != null ? canUpdateOpenedReport : canCreateReport);
+  const canSaveDashboardReport = showSaveReportButton && !isGenerating && !savingDashboardReport;
 
   const handleSaveReportToFile = useCallback(() => {
     if (!canSaveReportToFile) return;
     setSaveFileDialogOpen(true);
   }, [canSaveReportToFile]);
+
+  const handleSaveDashboardReport = useCallback(async () => {
+    const ctx = reportGenerationStore.getState().queryContext;
+    if (!ctx || savingDashboardReport) return;
+    if (ctx.savedReportId == null) {
+      if (!canCreateSavedReport()) return;
+      setSaveNameDialogOpen(true);
+      return;
+    }
+    if (!(await canUpdateSavedReport(ctx.savedReportId))) return;
+    setSavingDashboardReport(true);
+    try {
+      const saved = await dashboardStore.getState().syncOpenedFullReportToDashboards(ctx);
+      if (!saved) {
+        enqueueSnackbar(
+          takeDashboardReportSyncError() ||
+            t('reports.dashboard.saveDashboardReportFailed', {
+              defaultValue: 'Не удалось сохранить отчёт',
+            }),
+          { variant: 'error' },
+        );
+      }
+    } finally {
+      setSavingDashboardReport(false);
+    }
+  }, [savingDashboardReport, t]);
+
+  const handleCreateSavedReport = useCallback(
+    async (name: string) => {
+      const ctx = reportGenerationStore.getState().queryContext;
+      if (!ctx || ctx.savedReportId != null) return 'Не удалось сохранить отчёт';
+      const result = await createSavedReportFromEditor(ctx, name);
+      if ('error' in result) return result.error;
+      reportGenerationStore.getState().setQueryContext({
+        ...ctx,
+        savedReportId: result.id,
+        savedReportName: name.trim(),
+        savedReportEntityName: ctx.entityName,
+      });
+      return null;
+    },
+    [],
+  );
 
   const handleRefreshReport = useCallback(() => {
     if (!canRefreshReport || !queryContext) return;
@@ -194,12 +258,14 @@ export function ReportsPage() {
           <MenuItem value="PDF">PDF</MenuItem>
         </Select>
       </FormControl>
-      <Button
-        typeButton={ButtonsType.action}
+      <MuiButton
+        variant="contained"
+        size="small"
         disabled={!canSaveReportToFile}
-        onClick={handleSaveReportToFile}>
-        {t('common.save')}
-      </Button>
+        onClick={handleSaveReportToFile}
+        sx={createReportButtonSx}>
+        {t('reports.exportReport', { defaultValue: 'Выгрузить' })}
+      </MuiButton>
     </>
   );
 
@@ -320,11 +386,29 @@ export function ReportsPage() {
     setComposeModalOpen(true);
   }, []);
 
-  /** Отчёт открыт с дашборда — после «Сформировать» обновить виджет/definition. */
+  /** Сохранённый отчёт перезаписывается только кнопкой «Сохранить». */
   const handleReportFormed = useCallback(() => {
-    const ctx = reportGenerationStore.getState().queryContext;
-    if (ctx?.savedReportId == null) return;
-    void dashboardStore.getState().syncOpenedFullReportToDashboards(ctx);
+    // «Сформировать» оставляет результат в редакторе. Запись на бэк — по «Сохранить».
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (openedSavedReportId == null) {
+      setCanUpdateOpenedReport(false);
+      return;
+    }
+    setCanUpdateOpenedReport(false);
+    void canUpdateSavedReport(openedSavedReportId).then((allowed) => {
+      if (!cancelled) setCanUpdateOpenedReport(allowed);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [openedSavedReportId, permissions, isAdmin, authId]);
+
+  useEffect(() => {
+    // Вход на вкладку «Отчёты» в навбаре открывает подвкладку «Дашборды».
+    dashboardStore.getState().setWorkspaceTab('dashboards');
   }, []);
 
   useEffect(() => {
@@ -410,11 +494,6 @@ export function ReportsPage() {
               sx={{ px: 2, minHeight: 40 }}
               variant={isMobile ? 'fullWidth' : 'standard'}>
               <Tab
-                value="reports"
-                label={t('reports.dashboard.tabReports', 'Отчёты')}
-                sx={{ textTransform: 'none', minHeight: 40 }}
-              />
-              <Tab
                 value="dashboards"
                 label={t('reports.dashboard.tabDashboards', 'Дашборды')}
                 sx={{ textTransform: 'none', minHeight: 40 }}
@@ -424,6 +503,11 @@ export function ReportsPage() {
                 label={t('reports.dashboard.savedReportsTitle', {
                   defaultValue: 'Сохранённые отчёты',
                 })}
+                sx={{ textTransform: 'none', minHeight: 40 }}
+              />
+              <Tab
+                value="reports"
+                label={t('reports.dashboard.tabEditor', { defaultValue: 'Редактор' })}
                 sx={{ textTransform: 'none', minHeight: 40 }}
               />
             </Tabs>
@@ -506,6 +590,16 @@ export function ReportsPage() {
                     flexWrap: 'wrap',
                   }}>
                   {renderExportControls()}
+                  {showSaveReportButton ? (
+                    <MuiButton
+                      variant="contained"
+                      size="small"
+                      disabled={!canSaveDashboardReport}
+                      onClick={() => void handleSaveDashboardReport()}
+                      sx={createReportButtonSx}>
+                      {t('common.save', { defaultValue: 'Сохранить' })}
+                    </MuiButton>
+                  ) : null}
                   {hasDisplayableReport ? (
                     <MuiButton
                       variant="contained"
@@ -581,6 +675,16 @@ export function ReportsPage() {
         open={saveFileDialogOpen}
         exportFormat={exportFormat}
         onClose={() => setSaveFileDialogOpen(false)}
+      />
+
+      <DashboardReportNameDialog
+        open={saveNameDialogOpen}
+        defaultName={queryContext?.entityName ?? ''}
+        hint={t('reports.savedReports.uniqueNameHint', {
+          defaultValue: 'Название должно быть уникальным.',
+        })}
+        onSubmit={handleCreateSavedReport}
+        onClose={() => setSaveNameDialogOpen(false)}
       />
 
       <ReportBranchSwitchDialog

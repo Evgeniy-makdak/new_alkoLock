@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { enqueueSnackbar } from 'notistack';
 
+import DriveFileRenameOutlineIcon from '@mui/icons-material/DriveFileRenameOutline';
 import SecurityIcon from '@mui/icons-material/Security';
 import { Tooltip } from '@mui/material';
 import type { Dayjs } from 'dayjs';
@@ -20,8 +21,12 @@ import { Formatters } from '@shared/utils/formatters';
 import {
   deleteSavedReport,
   fetchSavedReports,
+  isDuplicateReportNameError,
+  renameSavedReport,
 } from '../dashboard/api/savedReportsApi';
 import type { ReportDashboardAllotmentReport } from '../dashboard/types';
+import { DashboardReportNameDialog } from '../dashboard/ui/DashboardReportNameDialog';
+import { reportGenerationStore } from '../model/reportGenerationStore';
 
 import { ReportsSavedReportAccessDialog } from './ReportsSavedReportAccessDialog';
 import { ReportsSavedReportDeleteDialog } from './ReportsSavedReportDeleteDialog';
@@ -44,6 +49,7 @@ export function ReportsSavedReportsPanel({ onOpen, onEdit }: Props) {
   const [openingId, setOpeningId] = useState<number | null>(null);
   const [reportToDelete, setReportToDelete] = useState<SavedReportRow | null>(null);
   const [accessReport, setAccessReport] = useState<ReportDashboardAllotmentReport | null>(null);
+  const [reportToRename, setReportToRename] = useState<SavedReportRow | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [startDate, setStartDate] = useState<Dayjs | null>(null);
@@ -135,7 +141,7 @@ export function ReportsSavedReportsPanel({ onOpen, onEdit }: Props) {
         sortable: false,
         filterable: false,
         disableClickEventBubbling: true,
-        width: 140,
+        width: 180,
         renderCell: ({ row }: { row: SavedReportRow }) => (
           <div style={{ display: 'flex', alignItems: 'center' }}>
             <TableRowControls
@@ -143,6 +149,15 @@ export function ReportsSavedReportsPanel({ onOpen, onEdit }: Props) {
               onClickEdit={() => runReportAction(row.id, onEdit)}
               onClickDelete={() => setReportToDelete(row)}
             />
+            <Tooltip title={t('reports.savedReports.rename', { defaultValue: 'Переименовать' })}>
+              <span>
+                <GridActionsCellItem
+                  label="rename"
+                  icon={<DriveFileRenameOutlineIcon />}
+                  onClick={() => setReportToRename(row)}
+                />
+              </span>
+            </Tooltip>
             <Tooltip title={t('reports.savedReports.access', { defaultValue: 'Доступы' })}>
               <span>
                 <GridActionsCellItem
@@ -215,7 +230,7 @@ export function ReportsSavedReportsPanel({ onOpen, onEdit }: Props) {
           disableRowSelectionOnClick
           hideFooterSelectedRowCount
           onRowClick={(params) => {
-            if (reportToDelete || accessReport || openingId != null) return;
+            if (reportToDelete || reportToRename || accessReport || openingId != null) return;
             const reportId = Number(params.row?.id);
             if (!Number.isFinite(reportId)) return;
             runReportAction(reportId, onOpen);
@@ -226,6 +241,39 @@ export function ReportsSavedReportsPanel({ onOpen, onEdit }: Props) {
         open={accessReport != null}
         report={accessReport}
         onClose={() => setAccessReport(null)}
+      />
+      <DashboardReportNameDialog
+        open={reportToRename != null}
+        defaultName={reportToRename?.name ?? ''}
+        title={t('reports.savedReports.renameTitle', { defaultValue: 'Название отчёта' })}
+        hint={t('reports.savedReports.uniqueNameHint', {
+          defaultValue: 'Название должно быть уникальным.',
+        })}
+        onSubmit={async (name) => {
+          if (!reportToRename) return 'Не удалось переименовать отчёт';
+          const trimmed = name.trim();
+          if (!trimmed) return 'Введите название отчёта';
+          try {
+            await renameSavedReport(reportToRename.id, trimmed);
+            const ctx = reportGenerationStore.getState().queryContext;
+            if (ctx?.savedReportId === reportToRename.id) {
+              reportGenerationStore.getState().setQueryContext({
+                ...ctx,
+                savedReportName: trimmed,
+              });
+            }
+            await loadReports();
+            return null;
+          } catch (error) {
+            if (isDuplicateReportNameError(error)) {
+              return `Отчёт с названием «${trimmed}» уже существует. Укажите другое название или выберите его из сохранённых.`;
+            }
+            return error instanceof Error && error.message
+              ? error.message
+              : t('reports.loadError');
+          }
+        }}
+        onClose={() => setReportToRename(null)}
       />
       <ReportsSavedReportDeleteDialog
         open={!!reportToDelete}

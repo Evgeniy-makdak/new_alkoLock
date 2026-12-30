@@ -222,6 +222,50 @@ export async function fetchSavedReports(
   return [];
 }
 
+function parseSavedReportDefinition(
+  definition: unknown,
+): ReportDashboardAllotmentDefinition | null {
+  if (definition && typeof definition === 'object' && !Array.isArray(definition)) {
+    return definition as ReportDashboardAllotmentDefinition;
+  }
+  if (typeof definition !== 'string' || !definition.trim()) return null;
+  try {
+    const parsed = JSON.parse(definition) as unknown;
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as ReportDashboardAllotmentDefinition;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/** Переименовать сохранённый отчёт, не меняя его definition. */
+export async function renameSavedReport(id: number, name: string): Promise<void> {
+  const trimmed = name.trim();
+  if (!trimmed) {
+    throw new Error('Введите название отчёта');
+  }
+  const report = await fetchSavedReportById(id);
+  const definition = parseSavedReportDefinition(report.definition);
+  if (!definition) {
+    throw new Error('Не удалось получить параметры отчёта');
+  }
+  const definitionEntity =
+    typeof definition.entityName === 'string' ? definition.entityName.trim() : '';
+  const entityName = report.entityName?.trim() || definitionEntity;
+  await updateSavedReport(id, {
+    name: trimmed,
+    visibility: report.visibility || 'private',
+    entityName: entityName || undefined,
+    definition: {
+      ...definition,
+      ...(entityName ? { entityName } : {}),
+      pageableDto: definition.pageableDto ?? { limit: 25, offset: 0, sort: [] },
+    },
+  });
+}
+
 export function isDuplicateReportNameError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error ?? '');
   return /уже существует|already exists|duplicate/i.test(message);

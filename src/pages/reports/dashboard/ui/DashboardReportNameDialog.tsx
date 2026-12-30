@@ -19,10 +19,19 @@ type Props = {
   /** @returns текст ошибки или null, если отчёт сохранён и привязан. */
   onSubmit: (name: string) => Promise<string | null>;
   onClose: () => void;
+  hint?: string;
+  title?: string;
 };
 
 /** Название нового сохраняемого отчёта (отчёт хранится отдельно и может быть на нескольких дашбордах). */
-export function DashboardReportNameDialog({ open, defaultName, onSubmit, onClose }: Props) {
+export function DashboardReportNameDialog({
+  open,
+  defaultName,
+  onSubmit,
+  onClose,
+  hint,
+  title,
+}: Props) {
   const { t } = useTranslation();
   const [name, setName] = useState(defaultName);
   const [saving, setSaving] = useState(false);
@@ -58,14 +67,15 @@ export function DashboardReportNameDialog({ open, defaultName, onSubmit, onClose
       fullWidth
       maxWidth="xs">
       <DialogTitle>
-        {t('reports.dashboard.reportNameTitle', { defaultValue: 'Название отчёта' })}
+        {title || t('reports.dashboard.reportNameTitle', { defaultValue: 'Название отчёта' })}
       </DialogTitle>
       <DialogContent dividers>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-          {t('reports.dashboard.reportNameHint', {
-            defaultValue:
-              'Отчёт будет сохранён и сможет использоваться на других дашбордах. Название должно быть уникальным.',
-          })}
+          {hint ||
+            t('reports.dashboard.reportNameHint', {
+              defaultValue:
+                'Отчёт будет сохранён и сможет использоваться на других дашбордах. Название должно быть уникальным.',
+            })}
         </Typography>
         <TextField
           autoFocus

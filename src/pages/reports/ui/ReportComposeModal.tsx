@@ -198,6 +198,9 @@ export function ReportComposeModal({
   const editColumnHeaderLabels = reportGenerationStore(
     (s) => s.queryContext?.columnHeaderLabels,
   );
+  const savedReportName = reportGenerationStore(
+    (s) => s.queryContext?.savedReportName?.trim() || '',
+  );
   const metadata = reportsStore((s) => s.metadata);
   const metadataLoading = reportsStore((s) => s.metadataLoading);
   const selectedEntityName = reportsStore((s) => s.selectedEntityName);
@@ -1284,7 +1287,11 @@ export function ReportComposeModal({
     <Popup
       isOpen={open}
       headerTitle={
-        mode === 'edit' ? t('reports.composeModalEditTitle') : t('reports.composeModalTitle')
+        mode === 'edit'
+          ? savedReportName
+            ? `${t('reports.composeModalEditTitle')}: ${savedReportName}`
+            : t('reports.composeModalEditTitle')
+          : t('reports.composeModalTitle')
       }
       toggleModal={handleClose}
       onCloseModal={handleClose}
