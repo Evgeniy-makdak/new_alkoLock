@@ -29,6 +29,8 @@ type TableRowControlsProps = {
   isActive?: boolean;
   useHighlightOffIcon?: boolean;
   permissionPrefix?: string;
+  /** Не фиксировать ширину контейнера (для случаев, когда иконка одна). */
+  autoWidth?: boolean;
 };
 
 export const TableRowControls: FC<TableRowControlsProps> = ({
@@ -46,6 +48,7 @@ export const TableRowControls: FC<TableRowControlsProps> = ({
   isActive,
   useHighlightOffIcon = false,
   permissionPrefix = '',
+  autoWidth = false,
 }) => {
   const { t } = useTranslation();
   const [hoveredButton, setHoveredButton] = useState<string | null>(null);
@@ -84,7 +87,7 @@ export const TableRowControls: FC<TableRowControlsProps> = ({
   const deleteIcon = useHighlightOffIcon ? <HighlightOffIcon /> : <DeleteIcon />;
 
   return (
-    <div className={style.controls}>
+    <div className={style.controls} style={autoWidth ? { width: 'auto' } : undefined}>
       {/* Стрелочка "Перенести" - отображается всегда когда arrowIcon=true и visible=true */}
       {visible && arrowIcon && (
         <Tooltip title={t('common.move')} open={hoveredButton === 'arrow'}>

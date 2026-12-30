@@ -156,6 +156,7 @@ export function ReportsSavedReportsPanel({ onOpen }: Props) {
             <TableRowControls
               permissions={['SYSTEM_GLOBAL_ADMIN']}
               showEdit={false}
+              autoWidth
               onClickDelete={() => setReportToDelete(row)}
             />
             <Tooltip title={t('reports.savedReports.access', { defaultValue: 'Доступы' })}>
