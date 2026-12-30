@@ -5,6 +5,7 @@ import { enqueueSnackbar } from 'notistack';
 import AddIcon from '@mui/icons-material/Add';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import AutoAwesomeOutlinedIcon from '@mui/icons-material/AutoAwesomeOutlined';
+import DriveFileRenameOutlineIcon from '@mui/icons-material/DriveFileRenameOutline';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import {
   Button as MuiButton,
@@ -28,7 +29,10 @@ import {
   setNavbarBranchChangeGuard,
 } from '@features/nav_bar_branch_select/model/navbarBranchChangeGuard';
 import type { ReportExportFormat } from '@pages/reports/api/reportsApi';
-import { fetchSavedReportById } from '@pages/reports/dashboard/api/savedReportsApi';
+import {
+  fetchSavedReportById,
+  isDuplicateReportNameError,
+} from '@pages/reports/dashboard/api/savedReportsApi';
 import {
   allotmentDefinitionToQueryRequest,
   pageableSortToReportSortParams,
@@ -37,12 +41,14 @@ import {
 import { resolveOpenReportColumnHeaderLabels } from '@pages/reports/dashboard/lib/resolveOpenReportColumnHeaderLabels';
 import {
   dashboardStore,
+  retargetSavedReportLocally,
   takeDashboardReportSyncError,
 } from '@pages/reports/dashboard/model/dashboardStore';
 import type { ReportDashboardAllotmentReport } from '@pages/reports/dashboard/types';
 import { DashboardReportNameDialog } from '@pages/reports/dashboard/ui/DashboardReportNameDialog';
 import { ReportsDashboardsPanel } from '@pages/reports/dashboard/ui/ReportsDashboardsPanel';
 import { createSavedReportFromEditor } from '@pages/reports/lib/createSavedReportFromEditor';
+import { renameSavedReportPersist } from '@pages/reports/lib/replaceSavedReport';
 import {
   canCreateSavedReport,
   canUpdateSavedReport,
@@ -57,6 +63,7 @@ import { resetReportsTablePaginationStorage } from '@pages/reports/lib/resetRepo
 import {
   DEFAULT_REPORT_PAGE_SIZE,
   reportGenerationStore,
+  type ReportQueryContext,
 } from '@pages/reports/model/reportGenerationStore';
 import { reportsStore } from '@pages/reports/model/reportsStore';
 import { createDefaultChartSpec } from '@pages/reports/types/chartSpec';
@@ -79,6 +86,16 @@ import { ReportsViewModeSelect } from './ReportsViewModeSelect';
 
 /** AI-отчёт по описанию (NL → черновик → отрисовка). */
 const SHOW_REPORT_AI_COMPOSE_UI = true;
+
+/** Снимок сформированного отчёта: «Сохранить» активно только если он изменился. */
+function savedReportEditorFingerprint(ctx: ReportQueryContext | null | undefined): string {
+  if (!ctx) return '';
+  return JSON.stringify({
+    entityName: ctx.entityName,
+    body: ctx.body,
+    sort: ctx.sort ?? [],
+  });
+}
 
 /** Первая порция при редактировании сохранённого отчёта из списка. */
 const SAVED_REPORT_EDIT_PAGE_SIZE = 100;
@@ -147,7 +164,10 @@ export function ReportsPage() {
   const [saveFileDialogOpen, setSaveFileDialogOpen] = useState(false);
   const [savingDashboardReport, setSavingDashboardReport] = useState(false);
   const [saveNameDialogOpen, setSaveNameDialogOpen] = useState(false);
+  const [renameDialogOpen, setRenameDialogOpen] = useState(false);
   const [canUpdateOpenedReport, setCanUpdateOpenedReport] = useState(false);
+  const [savedReportBaseline, setSavedReportBaseline] = useState<string | null>(null);
+  const savedReportBaselineIdRef = useRef<number | null>(null);
   const permissions = appStore((s) => s.permissions);
   const isAdmin = appStore((s) => s.isAdmin);
   const authId = appStore((s) => s.authId);
@@ -181,7 +201,15 @@ export function ReportsPage() {
   const showSaveReportButton =
     hasDisplayableReport &&
     (openedSavedReportId != null ? canUpdateOpenedReport : canCreateReport);
-  const canSaveDashboardReport = showSaveReportButton && !isGenerating && !savingDashboardReport;
+  const savedReportFingerprint = savedReportEditorFingerprint(queryContext);
+  const savedReportHasChanges =
+    openedSavedReportId == null ||
+    (savedReportBaseline != null && savedReportFingerprint !== savedReportBaseline);
+  const canSaveDashboardReport =
+    showSaveReportButton &&
+    !isGenerating &&
+    !savingDashboardReport &&
+    savedReportHasChanges;
 
   const handleSaveReportToFile = useCallback(() => {
     if (!canSaveReportToFile) return;
@@ -196,6 +224,13 @@ export function ReportsPage() {
       setSaveNameDialogOpen(true);
       return;
     }
+    if (
+      savedReportBaseline == null ||
+      (savedReportBaselineIdRef.current === ctx.savedReportId &&
+        savedReportEditorFingerprint(ctx) === savedReportBaseline)
+    ) {
+      return;
+    }
     if (!(await canUpdateSavedReport(ctx.savedReportId))) return;
     setSavingDashboardReport(true);
     try {
@@ -208,11 +243,15 @@ export function ReportsPage() {
             }),
           { variant: 'error' },
         );
+      } else {
+        const nextContext = reportGenerationStore.getState().queryContext;
+        savedReportBaselineIdRef.current = nextContext?.savedReportId ?? ctx.savedReportId ?? null;
+        setSavedReportBaseline(savedReportEditorFingerprint(nextContext));
       }
     } finally {
       setSavingDashboardReport(false);
     }
-  }, [savingDashboardReport, t]);
+  }, [savedReportBaseline, savingDashboardReport, t]);
 
   const handleCreateSavedReport = useCallback(
     async (name: string) => {
@@ -220,12 +259,15 @@ export function ReportsPage() {
       if (!ctx || ctx.savedReportId != null) return 'Не удалось сохранить отчёт';
       const result = await createSavedReportFromEditor(ctx, name);
       if ('error' in result) return result.error;
-      reportGenerationStore.getState().setQueryContext({
+      const nextContext = {
         ...ctx,
         savedReportId: result.id,
         savedReportName: name.trim(),
         savedReportEntityName: ctx.entityName,
-      });
+      };
+      reportGenerationStore.getState().setQueryContext(nextContext);
+      savedReportBaselineIdRef.current = result.id;
+      setSavedReportBaseline(savedReportEditorFingerprint(nextContext));
       return null;
     },
     [],
@@ -390,6 +432,26 @@ export function ReportsPage() {
   const handleReportFormed = useCallback(() => {
     // «Сформировать» оставляет результат в редакторе. Запись на бэк — по «Сохранить».
   }, []);
+
+  useEffect(() => {
+    if (openedSavedReportId == null) {
+      savedReportBaselineIdRef.current = null;
+      setSavedReportBaseline(null);
+      return;
+    }
+    // Пока отчёт грузится, baseline ещё не фиксируем: иначе поздняя нормализация sort
+    // включит «Сохранить» без правок пользователя.
+    if (!hasDisplayableReport || isLoadingPage || isGenerating) return;
+    if (savedReportBaselineIdRef.current === openedSavedReportId) return;
+    savedReportBaselineIdRef.current = openedSavedReportId;
+    setSavedReportBaseline(savedReportEditorFingerprint(queryContext));
+  }, [
+    openedSavedReportId,
+    hasDisplayableReport,
+    isLoadingPage,
+    isGenerating,
+    queryContext,
+  ]);
 
   useEffect(() => {
     let cancelled = false;
@@ -580,6 +642,19 @@ export function ReportsPage() {
                       {savedReportTitle}
                     </Typography>
                   ) : null}
+                  {savedReportTitle && openedSavedReportId != null && canUpdateOpenedReport ? (
+                    <Tooltip
+                      title={t('reports.savedReports.rename', { defaultValue: 'Переименовать' })}>
+                      <IconButton
+                        size="small"
+                        onClick={() => setRenameDialogOpen(true)}
+                        aria-label={t('reports.savedReports.rename', {
+                          defaultValue: 'Переименовать',
+                        })}>
+                        <DriveFileRenameOutlineIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  ) : null}
                 </div>
                 <div
                   style={{
@@ -685,6 +760,50 @@ export function ReportsPage() {
         })}
         onSubmit={handleCreateSavedReport}
         onClose={() => setSaveNameDialogOpen(false)}
+      />
+
+      <DashboardReportNameDialog
+        open={renameDialogOpen}
+        defaultName={savedReportTitle}
+        title={t('reports.savedReports.renameTitle', { defaultValue: 'Название отчёта' })}
+        hint={t('reports.savedReports.uniqueNameHint', {
+          defaultValue: 'Название должно быть уникальным.',
+        })}
+        onSubmit={async (name) => {
+          const reportId = reportGenerationStore.getState().queryContext?.savedReportId;
+          if (reportId == null) return 'Не удалось переименовать отчёт';
+          const trimmed = name.trim();
+          if (!trimmed) return 'Введите название отчёта';
+          try {
+            const renamed = await renameSavedReportPersist(reportId, trimmed);
+            if (renamed.id !== reportId) {
+              retargetSavedReportLocally(
+                reportId,
+                renamed.id,
+                { title: trimmed },
+                renamed.allotmentIdMap,
+              );
+              savedReportBaselineIdRef.current = renamed.id;
+            }
+            const ctx = reportGenerationStore.getState().queryContext;
+            if (ctx?.savedReportId === reportId || ctx?.savedReportId === renamed.id) {
+              reportGenerationStore.getState().setQueryContext({
+                ...ctx,
+                savedReportId: renamed.id,
+                savedReportName: trimmed,
+              });
+            }
+            return null;
+          } catch (error) {
+            if (isDuplicateReportNameError(error)) {
+              return `Отчёт с названием «${trimmed}» уже существует. Укажите другое название или выберите его из сохранённых.`;
+            }
+            return error instanceof Error && error.message
+              ? error.message
+              : t('reports.loadError');
+          }
+        }}
+        onClose={() => setRenameDialogOpen(false)}
       />
 
       <ReportBranchSwitchDialog

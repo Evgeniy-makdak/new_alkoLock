@@ -27,6 +27,7 @@ import {
   saveReportForEntity,
   updateSavedReport,
 } from '../api/savedReportsApi';
+import { replaceSavedReportDefinition } from '../../lib/replaceSavedReport';
 import { DEFAULT_DASHBOARD_LAYOUT_SIZE } from '../lib/dashboardDescription';
 import { canFitDashboardWidgets, packWidgetsIntoLayout } from '../lib/dashboardLayout';
 import {
@@ -215,6 +216,33 @@ function readSavedReportDefinition(definition: unknown): Record<string, unknown>
   return null;
 }
 
+/** PUT /reports/{id} отвечает 409 «Не совпадают definition…» даже на сохранённую definition. */
+function isSavedReportDefinitionMismatch(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  return /не совпадают definition/i.test(message);
+}
+
+/** Убрать полностью совпадающие filters[] — повтор неявного филиала не должен уходить в save. */
+function dedupeExactReportFilters<T extends {
+  fieldName?: string;
+  operator?: string;
+  values?: unknown;
+  group?: unknown;
+}>(filters: T[]): T[] {
+  const seen = new Set<string>();
+  return filters.filter((filter) => {
+    const key = JSON.stringify({
+      fieldName: filter.fieldName ?? '',
+      operator: filter.operator ?? '',
+      values: filter.values ?? null,
+      group: filter.group ?? null,
+    });
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 /** Пустые необязательные массивы не отправляем в PUT definition. */
 function omitEmptyDefinitionArrays<T extends Record<string, unknown>>(definition: T): T {
   const next = { ...definition };
@@ -238,6 +266,63 @@ function finiteBranchId(value: unknown): number | undefined {
   if (value == null || value === '') return undefined;
   const branchId = Number(value);
   return Number.isFinite(branchId) ? branchId : undefined;
+}
+
+/** После пересоздания отчёта перевести локальные виджеты и открытый редактор на новый id. */
+export function retargetSavedReportLocally(
+  previousReportId: number,
+  nextReportId: number,
+  patch: Partial<DashboardWidgetBinding>,
+  allotmentIdMap: Map<number, number>,
+  columnHeaderLabels?: Record<string, string>,
+  selectedFields?: DashboardWidgetBinding['body']['selectedFields'],
+): void {
+  dashboardStore.setState((state) => ({
+    items: state.items.map((dashboard) => ({
+      ...dashboard,
+      layout: {
+        ...dashboard.layout,
+        cells: dashboard.layout.cells.map((cell) => {
+          const widget = cell.widget;
+          if (widget?.reportId !== previousReportId) return cell;
+          const nextAllotmentId =
+            widget.allotmentId == null ? undefined : allotmentIdMap.get(widget.allotmentId);
+          return {
+            ...cell,
+            widget: {
+              ...widget,
+              ...patch,
+              reportId: nextReportId,
+              ...(nextAllotmentId != null ? { allotmentId: nextAllotmentId } : {}),
+            },
+          };
+        }),
+      },
+    })),
+    ...(columnHeaderLabels && selectedFields
+      ? {
+          columnHeaderLabelSnapshots: {
+            ...state.columnHeaderLabelSnapshots,
+            [String(nextReportId)]: {
+              selectedFields: selectedFields.map((field) => ({ ...field })),
+              columnHeaderLabels: { ...columnHeaderLabels },
+            },
+          },
+        }
+      : {}),
+  }));
+
+  const currentContext = reportGenerationStore.getState().queryContext;
+  if (currentContext?.savedReportId === previousReportId) {
+    reportGenerationStore.getState().setQueryContext({
+      ...currentContext,
+      savedReportId: nextReportId,
+      ...(typeof patch.title === 'string' && patch.title.trim()
+        ? { savedReportName: patch.title.trim() }
+        : {}),
+      ...(patch.entityName ? { savedReportEntityName: patch.entityName } : {}),
+    });
+  }
 }
 
 /** Филиал выдачи прав: филиал дашборда, иначе текущий филиал шапки. */
@@ -501,11 +586,13 @@ export const dashboardStore = create<DashboardState>((set, get) => ({
       const definitionBody = {
         ...ctx.body,
         // Пустые values у фильтров на save не отправляем.
-        filters: (ctx.body.filters ?? []).filter((filter) => {
-          if (!Array.isArray(filter.values)) return true;
-          if (!filter.values.length) return false;
-          return filter.values.every((value) => value !== '' && value != null);
-        }),
+        filters: dedupeExactReportFilters(
+          (ctx.body.filters ?? []).filter((filter) => {
+            if (!Array.isArray(filter.values)) return true;
+            if (!filter.values.length) return false;
+            return filter.values.every((value) => value !== '' && value != null);
+          }),
+        ),
       };
       const definitionEntityName =
         existingEntityName && entityName === existingEntityName && existingDefinitionEntity
@@ -712,13 +799,47 @@ export const dashboardStore = create<DashboardState>((set, get) => ({
           : {}),
       }));
       // PUT только через dataForUpdate (см. updateSavedReport) — плоский body → 400.
-      await updateSavedReport(reportId, {
-        name,
-        visibility: existing.visibility || 'private',
-        entityName,
-        definition,
-      });
-      syncedDashboardReportIds.add(reportId);
+      try {
+        await updateSavedReport(reportId, {
+          name,
+          visibility: existing.visibility || 'private',
+          entityName,
+          definition,
+        });
+        syncedDashboardReportIds.add(reportId);
+      } catch (error) {
+        // PUT сейчас отвечает 409 «Не совпадают definition…», в том числе на ту же definition.
+        if (!isSavedReportDefinitionMismatch(error)) throw error;
+        const previousDefinition = existingDefinition
+          ? ({
+              ...existingDefinition,
+              entityName: existingDefinitionEntity || existingEntityName || entityName,
+              pageableDto,
+            } as ReportDashboardAllotmentDefinition)
+          : null;
+        if (!previousDefinition) throw error;
+        const replaced = await replaceSavedReportDefinition({
+          reportId,
+          name,
+          previousName: existing.name?.trim() || name,
+          visibility: existing.visibility || 'private',
+          entityName: definitionEntityName,
+          previousEntityName: existingDefinitionEntity || existingEntityName || definitionEntityName,
+          definition,
+          previousDefinition,
+          authorId: existing.author?.id,
+          branchId: existing.branch?.id,
+        });
+        retargetSavedReportLocally(
+          reportId,
+          replaced.id,
+          { ...widgetPatch, title: name, entityName: definitionEntityName },
+          replaced.allotmentIdMap,
+          ctx.columnHeaderLabels,
+          ctx.body.selectedFields,
+        );
+        syncedDashboardReportIds.add(replaced.id);
+      }
       lastDashboardReportSyncError = null;
       return true;
     } catch (error) {

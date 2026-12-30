@@ -22,8 +22,9 @@ import {
   deleteSavedReport,
   fetchSavedReports,
   isDuplicateReportNameError,
-  renameSavedReport,
 } from '../dashboard/api/savedReportsApi';
+import { retargetSavedReportLocally } from '../dashboard/model/dashboardStore';
+import { renameSavedReportPersist } from '../lib/replaceSavedReport';
 import type { ReportDashboardAllotmentReport } from '../dashboard/types';
 import { DashboardReportNameDialog } from '../dashboard/ui/DashboardReportNameDialog';
 import { reportGenerationStore } from '../model/reportGenerationStore';
@@ -141,7 +142,7 @@ export function ReportsSavedReportsPanel({ onOpen, onEdit }: Props) {
         sortable: false,
         filterable: false,
         disableClickEventBubbling: true,
-        width: 180,
+        width: 220,
         renderCell: ({ row }: { row: SavedReportRow }) => (
           <div style={{ display: 'flex', alignItems: 'center' }}>
             <TableRowControls
@@ -254,11 +255,20 @@ export function ReportsSavedReportsPanel({ onOpen, onEdit }: Props) {
           const trimmed = name.trim();
           if (!trimmed) return 'Введите название отчёта';
           try {
-            await renameSavedReport(reportToRename.id, trimmed);
+            const renamed = await renameSavedReportPersist(reportToRename.id, trimmed);
+            if (renamed.id !== reportToRename.id) {
+              retargetSavedReportLocally(
+                reportToRename.id,
+                renamed.id,
+                { title: trimmed },
+                renamed.allotmentIdMap,
+              );
+            }
             const ctx = reportGenerationStore.getState().queryContext;
-            if (ctx?.savedReportId === reportToRename.id) {
+            if (ctx?.savedReportId === reportToRename.id || ctx?.savedReportId === renamed.id) {
               reportGenerationStore.getState().setQueryContext({
                 ...ctx,
+                savedReportId: renamed.id,
                 savedReportName: trimmed,
               });
             }
