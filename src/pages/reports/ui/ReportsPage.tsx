@@ -97,9 +97,6 @@ function savedReportEditorFingerprint(ctx: ReportQueryContext | null | undefined
   });
 }
 
-/** Первая порция при редактировании сохранённого отчёта из списка. */
-const SAVED_REPORT_EDIT_PAGE_SIZE = 100;
-
 function parseSavedReportDefinition(definition: unknown): Record<string, unknown> | null {
   if (definition && typeof definition === 'object' && !Array.isArray(definition)) {
     return definition as Record<string, unknown>;
@@ -335,7 +332,7 @@ export function ReportsPage() {
   }, []);
 
   const openSavedReportFull = useCallback(
-    async (reportId: number, options?: { edit?: boolean }) => {
+    async (reportId: number) => {
       if (reportGenerationStore.getState().isGenerating) return;
       const loaded = normalizeSavedReportForQuery(await fetchSavedReportById(reportId));
       const entityName = resolveReportEntityName(loaded);
@@ -346,7 +343,7 @@ export function ReportsPage() {
       const definitionRecord = parseSavedReportDefinition(loaded.definition);
       const sort = pageableSortToReportSortParams(definitionRecord?.pageableDto);
       const savedReportName = loaded.name?.trim() || entityName;
-      const pageSize = options?.edit ? SAVED_REPORT_EDIT_PAGE_SIZE : DEFAULT_REPORT_PAGE_SIZE;
+      const pageSize = DEFAULT_REPORT_PAGE_SIZE;
 
       reportGenerationStore.getState().beginOpenDashboardFullReport();
       reportGenerationStore.setState({ openedSavedReportName: savedReportName });
@@ -376,10 +373,6 @@ export function ReportsPage() {
         if (!reportGenerationStore.getState().queryContext) {
           throw new Error(t('reports.loadError'));
         }
-        if (options?.edit) {
-          setComposeModalMode('edit');
-          setComposeModalOpen(true);
-        }
       } catch (error) {
         reportGenerationStore.getState().clearResults();
         dashboardStore.getState().setFullReportReturnToSavedReports(false);
@@ -388,11 +381,6 @@ export function ReportsPage() {
       }
     },
     [t],
-  );
-
-  const openSavedReportForEdit = useCallback(
-    (reportId: number) => openSavedReportFull(reportId, { edit: true }),
-    [openSavedReportFull],
   );
 
   const openComposeModalForEdit = useCallback(() => {
@@ -583,10 +571,7 @@ export function ReportsPage() {
             </div>
           ) : isSavedReportsTab ? (
             <div className={styles.tableArea}>
-              <ReportsSavedReportsPanel
-                onOpen={openSavedReportFull}
-                onEdit={openSavedReportForEdit}
-              />
+              <ReportsSavedReportsPanel onOpen={openSavedReportFull} />
             </div>
           ) : (
             <>

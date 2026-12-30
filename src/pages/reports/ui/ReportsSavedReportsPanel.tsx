@@ -39,10 +39,9 @@ type SavedReportRow = {
 
 type Props = {
   onOpen: (reportId: number) => Promise<void>;
-  onEdit: (reportId: number) => Promise<void>;
 };
 
-export function ReportsSavedReportsPanel({ onOpen, onEdit }: Props) {
+export function ReportsSavedReportsPanel({ onOpen }: Props) {
   const { t } = useTranslation();
   const selectedBranchId = appStore((s) => s.selectedBranchState?.id);
   const [reports, setReports] = useState<ReportDashboardAllotmentReport[]>([]);
@@ -145,11 +144,6 @@ export function ReportsSavedReportsPanel({ onOpen, onEdit }: Props) {
         width: 220,
         renderCell: ({ row }: { row: SavedReportRow }) => (
           <div style={{ display: 'flex', alignItems: 'center' }}>
-            <TableRowControls
-              permissions={['SYSTEM_GLOBAL_ADMIN']}
-              onClickEdit={() => runReportAction(row.id, onEdit)}
-              onClickDelete={() => setReportToDelete(row)}
-            />
             <Tooltip title={t('reports.savedReports.rename', { defaultValue: 'Переименовать' })}>
               <span>
                 <GridActionsCellItem
@@ -159,6 +153,11 @@ export function ReportsSavedReportsPanel({ onOpen, onEdit }: Props) {
                 />
               </span>
             </Tooltip>
+            <TableRowControls
+              permissions={['SYSTEM_GLOBAL_ADMIN']}
+              showEdit={false}
+              onClickDelete={() => setReportToDelete(row)}
+            />
             <Tooltip title={t('reports.savedReports.access', { defaultValue: 'Доступы' })}>
               <span>
                 <GridActionsCellItem
@@ -175,7 +174,7 @@ export function ReportsSavedReportsPanel({ onOpen, onEdit }: Props) {
         ),
       },
     ],
-    [onEdit, reports, runReportAction, t],
+    [reports, runReportAction, t],
   );
 
   const handleDelete = async () => {
