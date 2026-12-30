@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import ArrowForwardOutlinedIcon from '@mui/icons-material/ArrowForwardOutlined';
 import CheckCircleOutlineRoundedIcon from '@mui/icons-material/CheckCircleOutlineRounded';
 import DeleteIcon from '@mui/icons-material/Delete';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import DeleteForeverIcon from '@mui/icons-material/DeleteForever';
 import HighlightOffIcon from '@mui/icons-material/HighlightOff';
 import ModeEditIcon from '@mui/icons-material/ModeEdit';
@@ -31,6 +32,8 @@ type TableRowControlsProps = {
   permissionPrefix?: string;
   /** Не фиксировать ширину контейнера (для случаев, когда иконка одна). */
   autoWidth?: boolean;
+  /** Контурная (более тонкая) иконка удаления. */
+  outlineDeleteIcon?: boolean;
 };
 
 export const TableRowControls: FC<TableRowControlsProps> = ({
@@ -49,6 +52,7 @@ export const TableRowControls: FC<TableRowControlsProps> = ({
   useHighlightOffIcon = false,
   permissionPrefix = '',
   autoWidth = false,
+  outlineDeleteIcon = false,
 }) => {
   const { t } = useTranslation();
   const [hoveredButton, setHoveredButton] = useState<string | null>(null);
@@ -84,7 +88,13 @@ export const TableRowControls: FC<TableRowControlsProps> = ({
     isActive === false &&
     !!onTrueDelete &&
     (isGlobalAdmin || isSystemGlobalAdmin || hasDeletePermission);
-  const deleteIcon = useHighlightOffIcon ? <HighlightOffIcon /> : <DeleteIcon />;
+  const deleteIcon = useHighlightOffIcon ? (
+    <HighlightOffIcon />
+  ) : outlineDeleteIcon ? (
+    <DeleteOutlineIcon />
+  ) : (
+    <DeleteIcon />
+  );
 
   return (
     <div className={style.controls} style={autoWidth ? { width: 'auto' } : undefined}>

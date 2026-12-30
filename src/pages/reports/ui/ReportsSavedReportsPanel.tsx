@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { enqueueSnackbar } from 'notistack';
 
 import DriveFileRenameOutlineIcon from '@mui/icons-material/DriveFileRenameOutline';
-import SecurityIcon from '@mui/icons-material/Security';
+import SecurityOutlinedIcon from '@mui/icons-material/SecurityOutlined';
 import { Tooltip } from '@mui/material';
 import type { Dayjs } from 'dayjs';
 import { GridActionsCellItem, type GridColDef } from '@mui/x-data-grid';
@@ -138,12 +138,13 @@ export function ReportsSavedReportsPanel({ onOpen }: Props) {
       {
         field: 'actions',
         type: 'actions',
+        headerName: t('tables.actions', { defaultValue: 'Действия' }),
         sortable: false,
         filterable: false,
         disableClickEventBubbling: true,
         width: 220,
         renderCell: ({ row }: { row: SavedReportRow }) => (
-          <div style={{ display: 'flex', alignItems: 'center' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <Tooltip title={t('reports.savedReports.rename', { defaultValue: 'Переименовать' })}>
               <span>
                 <GridActionsCellItem
@@ -157,13 +158,14 @@ export function ReportsSavedReportsPanel({ onOpen }: Props) {
               permissions={['SYSTEM_GLOBAL_ADMIN']}
               showEdit={false}
               autoWidth
+              outlineDeleteIcon
               onClickDelete={() => setReportToDelete(row)}
             />
             <Tooltip title={t('reports.savedReports.access', { defaultValue: 'Доступы' })}>
               <span>
                 <GridActionsCellItem
                   label="access"
-                  icon={<SecurityIcon />}
+                  icon={<SecurityOutlinedIcon />}
                   onClick={() => {
                     const report = reports.find((item) => item.id === row.id);
                     if (report) setAccessReport(report);
